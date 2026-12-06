@@ -56,9 +56,12 @@ export async function POST(request) {
       return NextResponse.json({ error: emailError }, { status: 400 });
     }
 
-    if (!process.env.DATABASE_URL) {
+    if (!process.env.DATABASE_URL && !process.env.MONGODB_URI) {
       return NextResponse.json(
-        { error: "DATABASE_URL is not configured in environment variables." },
+        {
+          error:
+            "DATABASE_URL is missing on Vercel. Add DATABASE_URL, RESEND_API_KEY, and RESEND_FROM_EMAIL in Vercel Project Settings → Environment Variables, then Redeploy.",
+        },
         { status: 500 }
       );
     }
