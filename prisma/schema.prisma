@@ -20,15 +20,140 @@ model User {
 }
 
 model Employee {
-  id         String   @id @default(auto()) @map("_id") @db.ObjectId
-  employeeId String   @unique
-  name       String
-  email      String
-  phone      String
-  gender     String
-  address    String
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id               String   @id @default(auto()) @map("_id") @db.ObjectId
+  employeeId       String   @unique
+  name             String
+  email            String
+  phone            String
+  gender           String
+  address          String
+  role             String   @default("Software Engineer")
+  department       String   @default("Engineering")
+  managerId        String?
+  emergencyContact Json?
+  bankDetails      Json?
+  dependents       Json?
+  taxRegime        String   @default("New")
+  taxDeclarations  Json?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   @@map("employees")
+}
+
+model LeaveRequest {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  email     String
+  leaveType String
+  startDate String
+  endDate   String
+  days      Int
+  reason    String
+  status    String   @default("Pending")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("leave_requests")
+}
+
+model AttendanceRecord {
+  id                 String   @id @default(auto()) @map("_id") @db.ObjectId
+  email              String
+  date               String
+  punchIn            String
+  punchOut           String?
+  location           String?
+  selfieCaptured     Boolean  @default(false)
+  status             String   @default("Present")
+  overtimeMinutes    Int      @default(0)
+  regularizationNote String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@map("attendance_records")
+}
+
+model ExpenseClaim {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  email        String
+  claimType    String
+  category     String
+  title        String
+  amount       Float
+  date         String
+  receiptName  String?
+  policyStatus String   @default("Within Policy")
+  status       String   @default("Submitted")
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("expense_claims")
+}
+
+model PerformanceGoal {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  email     String
+  title     String
+  type      String   @default("OKR")
+  quarter   String   @default("Q4 2026")
+  progress  Int      @default(0)
+  status    String   @default("On Track")
+  feedback  Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("performance_goals")
+}
+
+model LearningCourse {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  title         String   @unique
+  category      String
+  duration      String
+  isMandatory   Boolean  @default(false)
+  progress      Int      @default(0)
+  status        String   @default("Not Started")
+  certificateId String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("learning_courses")
+}
+
+model Recognition {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  fromName  String
+  toName    String
+  badge     String
+  points    Int      @default(50)
+  message   String
+  createdAt DateTime @default(now())
+
+  @@map("recognitions")
+}
+
+model EngagementSurvey {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  question  String   @unique
+  options   Json
+  votes     Json
+  npsScores Json?
+  createdAt DateTime @default(now())
+
+  @@map("engagement_surveys")
+}
+
+model HelpdeskTicket {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  email       String
+  department  String
+  subject     String
+  description String
+  priority    String   @default("Medium")
+  status      String   @default("Open")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("helpdesk_tickets")
 }
