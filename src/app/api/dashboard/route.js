@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
 import { AUTH_COOKIE_NAME, verifyJwt } from "@/lib/jwt";
-import { connectToDatabase } from "@/lib/mongodb";
-import User from "@/models/User";
-import Employee from "@/models/Employee";
+import prisma from "@/lib/prisma";
 
 export async function GET(request) {
   try {
@@ -22,14 +20,15 @@ export async function GET(request) {
     }
 
     const { email } = verification.payload;
-    await connectToDatabase();
-
-    const user = await User.findOne({ email }).lean();
+    const user = await prisma.user.findUnique({ where: { email } });
     if (!user) {
       return NextResponse.json({ error: "Account not found." }, { status: 401 });
     }
 
-    const employee = await Employee.findOne({ email }).sort({ createdAt: -1 }).lean();
+    const employee = await prisma.employee.findFirst({
+      where: { email },
+      orderBy: { createdAt: "desc" },
+    });
 
     return NextResponse.json({
       success: true,

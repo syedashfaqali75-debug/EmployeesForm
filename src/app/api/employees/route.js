@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { connectToDatabase } from "@/lib/mongodb";
-import Employee from "@/models/Employee";
+import prisma from "@/lib/prisma";
 
 const VALID_GENDERS = new Set(["Male", "Female", "Non-binary", "Prefer not to say"]);
 
@@ -43,9 +42,7 @@ export async function POST(request) {
       );
     }
 
-    await connectToDatabase();
-
-    const existing = await Employee.findOne({ employeeId }).lean();
+    const existing = await prisma.employee.findUnique({ where: { employeeId } });
     if (existing) {
       return NextResponse.json(
         { error: `Employee ID "${employeeId}" already exists in the database.` },
@@ -53,20 +50,22 @@ export async function POST(request) {
       );
     }
 
-    const employee = await Employee.create({
-      employeeId,
-      name,
-      email,
-      phone,
-      gender,
-      address,
+    const employee = await prisma.employee.create({
+      data: {
+        employeeId,
+        name,
+        email,
+        phone,
+        gender,
+        address,
+      },
     });
 
     return NextResponse.json(
       {
         success: true,
         employee: {
-          id: employee._id.toString(),
+          id: employee.id,
           employeeId: employee.employeeId,
           name: employee.name,
           email: employee.email,

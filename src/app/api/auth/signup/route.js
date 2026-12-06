@@ -5,9 +5,8 @@ import {
   generateSixDigitOtp,
   OTP_COOKIE_NAME,
 } from "@/lib/otp";
-import { connectToDatabase } from "@/lib/mongodb";
+import prisma from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
-import User from "@/models/User";
 
 function escapeHtml(str) {
   return str
@@ -57,8 +56,7 @@ export async function POST(request) {
       return NextResponse.json({ error: emailError }, { status: 400 });
     }
 
-    await connectToDatabase();
-    const existingUser = await User.findOne({ email }).lean();
+    const existingUser = await prisma.user.findUnique({ where: { email } });
     if (existingUser) {
       return NextResponse.json(
         { error: "An account with this email already exists. Please Sign In." },

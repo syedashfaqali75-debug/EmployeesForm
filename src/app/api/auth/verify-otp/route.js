@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { OTP_COOKIE_NAME, verifyOtpCookieToken } from "@/lib/otp";
-import { connectToDatabase } from "@/lib/mongodb";
-import User from "@/models/User";
+import prisma from "@/lib/prisma";
 
 export async function POST(request) {
   try {
@@ -44,15 +43,15 @@ export async function POST(request) {
       return NextResponse.json({ error: verification.error }, { status: 400 });
     }
 
-    await connectToDatabase();
-
-    const existing = await User.findOne({ email });
+    const existing = await prisma.user.findUnique({ where: { email } });
     if (!existing) {
-      await User.create({
-        fullName: verification.fullName || email.split("@")[0],
-        email,
-        passwordHash: verification.passwordHash,
-        verified: true,
+      await prisma.user.create({
+        data: {
+          fullName: verification.fullName || email.split("@")[0],
+          email,
+          passwordHash: verification.passwordHash,
+          verified: true,
+        },
       });
     }
 

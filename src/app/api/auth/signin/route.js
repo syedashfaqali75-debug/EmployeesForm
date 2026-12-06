@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import { connectToDatabase } from "@/lib/mongodb";
+import prisma from "@/lib/prisma";
 import { verifyPassword } from "@/lib/password";
 import { AUTH_COOKIE_NAME, signJwt } from "@/lib/jwt";
-import User from "@/models/User";
 
 export async function POST(request) {
   try {
@@ -17,8 +16,7 @@ export async function POST(request) {
       );
     }
 
-    await connectToDatabase();
-    const user = await User.findOne({ email });
+    const user = await prisma.user.findUnique({ where: { email } });
 
     if (!user || !verifyPassword(password, user.passwordHash)) {
       return NextResponse.json(
@@ -29,7 +27,7 @@ export async function POST(request) {
 
     const accountStatus = user.verified ? "Active" : "Pending";
     const jwtToken = signJwt({
-      sub: user._id.toString(),
+      sub: user.id,
       email: user.email,
       name: user.fullName,
       accountStatus,
