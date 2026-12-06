@@ -56,6 +56,13 @@ export async function POST(request) {
       return NextResponse.json({ error: emailError }, { status: 400 });
     }
 
+    if (!process.env.DATABASE_URL) {
+      return NextResponse.json(
+        { error: "DATABASE_URL is not configured in environment variables." },
+        { status: 500 }
+      );
+    }
+
     const existingUser = await prisma.user.findUnique({ where: { email } });
     if (existingUser) {
       return NextResponse.json(
@@ -166,8 +173,15 @@ export async function POST(request) {
     return response;
   } catch (error) {
     console.error("Signup error:", error);
+    const detail = error instanceof Error ? error.message : "";
+    if (detail.includes("Server selection") || detail.includes("timed out")) {
+      return NextResponse.json(
+        { error: "Cannot reach MongoDB. Check MongoDB Atlas Network Access (allow 0.0.0.0/0)." },
+        { status: 500 }
+      );
+    }
     return NextResponse.json(
-      { error: "Unable to process signup request." },
+      { error: detail ? `Signup error: ${detail}` : "Unable to process signup request." },
       { status: 500 }
     );
   }

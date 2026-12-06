@@ -54,8 +54,9 @@ export async function POST(request) {
     return response;
   } catch (error) {
     console.error("Sign in error:", error);
+    const detail = error instanceof Error ? error.message : "";
     return NextResponse.json(
-      { error: "Unable to sign in right now. Please try again." },
+      { error: detail ? `Sign in error: ${detail}` : "Unable to sign in right now. Please try again." },
       { status: 500 }
     );
   }

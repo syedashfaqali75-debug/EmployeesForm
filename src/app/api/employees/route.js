@@ -76,8 +76,9 @@ export async function POST(request) {
     );
   } catch (error) {
     console.error("Save employee error:", error);
+    const detail = error instanceof Error ? error.message : "";
     return NextResponse.json(
-      { error: "Unable to save employee record." },
+      { error: detail ? `Employee save error: ${detail}` : "Unable to save employee record." },
       { status: 500 }
     );
   }

@@ -52,8 +52,9 @@ export async function GET(request) {
     });
   } catch (error) {
     console.error("Dashboard fetch error:", error);
+    const detail = error instanceof Error ? error.message : "";
     return NextResponse.json(
-      { error: "Unable to load dashboard details." },
+      { error: detail ? `Dashboard error: ${detail}` : "Unable to load dashboard details." },
       { status: 500 }
     );
   }

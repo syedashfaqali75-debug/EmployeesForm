@@ -71,8 +71,9 @@ export async function POST(request) {
     return response;
   } catch (error) {
     console.error("Verify OTP error:", error);
+    const detail = error instanceof Error ? error.message : "";
     return NextResponse.json(
-      { error: "Unable to verify OTP. Please try again." },
+      { error: detail ? `Verify OTP error: ${detail}` : "Unable to verify OTP. Please try again." },
       { status: 500 }
     );
   }
