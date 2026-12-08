@@ -9,6 +9,13 @@ export async function POST(request) {
     const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
     const password = typeof body?.password === "string" ? body.password : "";
 
+    if (!process.env.DATABASE_URL && !process.env.MONGODB_URI) {
+      return NextResponse.json(
+        { error: "DATABASE_URL is not configured in environment variables." },
+        { status: 500 }
+      );
+    }
+
     if (!email || !password) {
       return NextResponse.json(
         { error: "Email and password are required." },
@@ -30,6 +37,7 @@ export async function POST(request) {
       sub: user.id,
       email: user.email,
       name: user.fullName,
+      role: "Admin",
       accountStatus,
     });
 

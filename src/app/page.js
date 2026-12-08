@@ -3,7 +3,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 
 export default function LandingPage() {
   return (
-    <div className="relative flex-1 overflow-hidden bg-slate-50 transition-colors duration-200 dark:bg-slate-950">
+    <div className="relative flex-1 overflow-x-hidden bg-slate-50 transition-colors duration-200 dark:bg-slate-950">
       {/* Subtle dot grid pattern */}
       <div
         aria-hidden="true"
@@ -32,7 +32,7 @@ export default function LandingPage() {
                 EmployeesForm
               </span>
               <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Employee Registration System
+                Admin Portal
               </span>
             </div>
           </div>
@@ -40,7 +40,7 @@ export default function LandingPage() {
           <div className="flex items-center gap-3">
             <span className="hidden items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50/80 px-3 py-1 text-xs font-semibold text-emerald-700 sm:inline-flex dark:border-emerald-900/60 dark:bg-emerald-950/60 dark:text-emerald-300">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-              JWT &amp; OTP Secured
+              Admin Access &middot; JWT Secured
             </span>
             <ThemeToggle />
           </div>

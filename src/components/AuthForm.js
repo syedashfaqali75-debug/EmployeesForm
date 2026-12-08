@@ -84,6 +84,14 @@ function validateAuthField(mode, field, rawValue, allValues) {
   }
 }
 
+async function parseJsonSafe(response) {
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
 export default function AuthForm() {
   const router = useRouter();
   const toast = useToast();
@@ -97,13 +105,21 @@ export default function AuthForm() {
   const [apiError, setApiError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
 
-  // OTP Verification state
+  // OTP Verification state (Sign Up)
   const [pendingUser, setPendingUser] = useState(null);
   const [otpDigits, setOtpDigits] = useState(EMPTY_OTP);
   const [otpError, setOtpError] = useState("");
   const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
+
+  // Forgot Password state
+  const [forgotStep, setForgotStep] = useState("request"); // "request" | "reset"
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetOtp, setResetOtp] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [isResetting, setIsResetting] = useState(false);
 
   const fieldRefs = useRef({});
   const otpRefs = useRef([]);
@@ -126,12 +142,21 @@ export default function AuthForm() {
     setErrors({});
     setSubmitAttempted(false);
     setShowPassword(false);
+    setIsSubmitting(false);
+    setIsVerifyingOtp(false);
+    setIsResending(false);
     setApiError("");
     setStatusMessage("");
     setPendingUser(null);
     setOtpDigits(EMPTY_OTP);
     setOtpError("");
     setResendCooldown(0);
+    setForgotStep("request");
+    setResetEmail("");
+    setResetOtp("");
+    setNewPassword("");
+    setConfirmNewPassword("");
+    setIsResetting(false);
   }
 
   function handleChange(field, nextValue) {
@@ -221,7 +246,7 @@ export default function AuthForm() {
           }),
         });
 
-        const data = await response.json();
+        const data = await parseJsonSafe(response);
         if (!response.ok) {
           const msg = data?.error || "Invalid email or password.";
           setApiError(msg);
@@ -255,7 +280,7 @@ export default function AuthForm() {
         }),
       });
 
-      const data = await response.json();
+      const data = await parseJsonSafe(response);
       if (!response.ok) {
         const msg = data?.error || "Failed to send OTP email.";
         setApiError(msg);
@@ -348,7 +373,7 @@ export default function AuthForm() {
         }),
       });
 
-      const data = await response.json();
+      const data = await parseJsonSafe(response);
       if (!response.ok) {
         const msg = data?.error || "Invalid OTP code.";
         setOtpError(msg);
@@ -386,7 +411,7 @@ export default function AuthForm() {
         }),
       });
 
-      const data = await response.json();
+      const data = await parseJsonSafe(response);
       if (!response.ok) {
         const msg = data?.error || "Unable to resend OTP.";
         setApiError(msg);
@@ -405,6 +430,100 @@ export default function AuthForm() {
       toast.error("Network Error", "Unable to resend OTP. Please try again.");
     } finally {
       setIsResending(false);
+    }
+  }
+
+  async function handleForgotRequest(event) {
+    event.preventDefault();
+    setApiError("");
+    setStatusMessage("");
+
+    const emailErr = validateEmail(resetEmail);
+    if (emailErr) {
+      setApiError(emailErr);
+      toast.error("Invalid Email", emailErr);
+      return;
+    }
+
+    setIsResetting(true);
+    try {
+      const response = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: resetEmail.trim().toLowerCase() }),
+      });
+      const data = await parseJsonSafe(response);
+      if (!response.ok) {
+        const msg = data?.error || "Unable to send reset OTP.";
+        setApiError(msg);
+        toast.error("Reset Failed", msg);
+        return;
+      }
+
+      setForgotStep("reset");
+      setResendCooldown(30);
+      const msg = data?.message || `Reset OTP sent to ${resetEmail.trim()}.`;
+      setStatusMessage(msg);
+      toast.success("Reset OTP Sent", msg);
+    } catch {
+      setApiError("Network error while sending reset OTP.");
+      toast.error("Network Error", "Unable to send reset OTP.");
+    } finally {
+      setIsResetting(false);
+    }
+  }
+
+  async function handleResetPassword(event) {
+    event.preventDefault();
+    setApiError("");
+    setStatusMessage("");
+
+    if (!/^\d{6}$/.test(resetOtp.trim())) {
+      const msg = "Please enter the 6-digit OTP sent to your email.";
+      setApiError(msg);
+      toast.error("Invalid OTP", msg);
+      return;
+    }
+    if (newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
+      const msg = "New password must be at least 8 characters with a letter and a number.";
+      setApiError(msg);
+      toast.error("Weak Password", msg);
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      const msg = "Passwords do not match.";
+      setApiError(msg);
+      toast.error("Mismatch", msg);
+      return;
+    }
+
+    setIsResetting(true);
+    try {
+      const response = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: resetEmail.trim().toLowerCase(),
+          otp: resetOtp.trim(),
+          newPassword,
+        }),
+      });
+      const data = await parseJsonSafe(response);
+      if (!response.ok) {
+        const msg = data?.error || "Could not reset password.";
+        setApiError(msg);
+        toast.error("Reset Failed", msg);
+        return;
+      }
+
+      toast.success("Password Updated", data?.message || "Password reset successfully!");
+      switchMode("signin");
+      setStatusMessage("Password updated! Sign in with your new password.");
+    } catch {
+      setApiError("Network error while resetting password.");
+      toast.error("Network Error", "Unable to reset password.");
+    } finally {
+      setIsResetting(false);
     }
   }
 
@@ -471,19 +590,31 @@ export default function AuthForm() {
 
       {/* Heading */}
       <div className="mb-6">
+        <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300">
+          <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
+          Admin Console
+        </div>
         <h2 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white">
-          {pendingUser
-            ? "Verify your email"
+          {mode === "forgot"
+            ? forgotStep === "request"
+              ? "Forgot Password"
+              : "Set New Password"
+            : pendingUser
+            ? "Verify admin email"
             : mode === "signin"
-            ? "Welcome back"
-            : "Create your account"}
+            ? "Admin Sign In"
+            : "Create admin account"}
         </h2>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          {pendingUser
+          {mode === "forgot"
+            ? forgotStep === "request"
+              ? "Enter your registered email to receive a 6-digit reset OTP."
+              : `Enter the 6-digit OTP sent to ${resetEmail} and choose a new password.`
+            : pendingUser
             ? `Enter the 6-digit OTP sent to ${pendingUser.email}.`
             : mode === "signin"
-            ? "Sign in to access the Employee Registration portal."
-            : "Create an account and verify your email with a 6-digit OTP."}
+            ? "Sign in with your admin credentials to access the dashboard."
+            : "Register an admin account and verify your email with a 6-digit OTP."}
         </p>
       </div>
 
@@ -511,8 +642,132 @@ export default function AuthForm() {
         </div>
       )}
 
-      {/* Step 2 of Sign Up: 6-Digit OTP Verification */}
-      {mode === "signup" && pendingUser ? (
+      {/* Forgot Password Flow */}
+      {mode === "forgot" ? (
+        forgotStep === "request" ? (
+          <form onSubmit={handleForgotRequest} noValidate className="space-y-4">
+            <div>
+              <label
+                htmlFor="forgot-email"
+                className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-200"
+              >
+                Registered Email <span className="text-rose-500">*</span>
+              </label>
+              <input
+                id="forgot-email"
+                type="email"
+                placeholder="you@company.com"
+                value={resetEmail}
+                onChange={(e) => {
+                  setResetEmail(e.target.value);
+                  if (apiError) setApiError("");
+                }}
+                className="w-full rounded-xl border border-slate-200 bg-white/95 px-4 py-3 text-sm text-slate-900 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/15 dark:border-slate-700/80 dark:bg-slate-950/80 dark:text-slate-100"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={isResetting}
+              className="w-full rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-60"
+            >
+              {isResetting ? "Sending Reset OTP..." : "Send Reset OTP"}
+            </button>
+            <button
+              type="button"
+              onClick={() => switchMode("signin")}
+              className="w-full text-center text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+            >
+              &larr; Back to Sign In
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleResetPassword} noValidate className="space-y-4">
+            <div>
+              <label
+                htmlFor="reset-otp"
+                className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-200"
+              >
+                6-Digit Reset OTP <span className="text-rose-500">*</span>
+              </label>
+              <input
+                id="reset-otp"
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="Enter 6-digit code"
+                value={resetOtp}
+                onChange={(e) => setResetOtp(e.target.value.replace(/\D/g, ""))}
+                className="w-full rounded-xl border border-slate-200 bg-white/95 px-4 py-3 text-center font-mono text-lg font-bold tracking-widest text-slate-900 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/15 dark:border-slate-700/80 dark:bg-slate-950/80 dark:text-slate-100"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="reset-new-password"
+                className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-200"
+              >
+                New Password <span className="text-rose-500">*</span>
+              </label>
+              <div className="relative">
+                <input
+                  id="reset-new-password"
+                  type={showPassword ? "text" : "password"}
+                  placeholder="Min 8 chars, letter & number"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white/95 px-4 py-3 pr-16 text-sm text-slate-900 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/15 dark:border-slate-700/80 dark:bg-slate-950/80 dark:text-slate-100"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                >
+                  {showPassword ? "Hide" : "Show"}
+                </button>
+              </div>
+            </div>
+            <div>
+              <label
+                htmlFor="reset-confirm-password"
+                className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-200"
+              >
+                Confirm New Password <span className="text-rose-500">*</span>
+              </label>
+              <input
+                id="reset-confirm-password"
+                type={showPassword ? "text" : "password"}
+                placeholder="Re-enter new password"
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-white/95 px-4 py-3 text-sm text-slate-900 shadow-xs focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/15 dark:border-slate-700/80 dark:bg-slate-950/80 dark:text-slate-100"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={isResetting}
+              className="w-full rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-60"
+            >
+              {isResetting ? "Updating Password..." : "Reset Password"}
+            </button>
+            <div className="flex items-center justify-between text-xs">
+              <button
+                type="button"
+                onClick={() => setForgotStep("request")}
+                className="font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400"
+              >
+                &larr; Change email
+              </button>
+              <button
+                type="button"
+                onClick={handleForgotRequest}
+                disabled={isResetting || resendCooldown > 0}
+                className="font-semibold text-indigo-600 hover:text-indigo-500 disabled:text-slate-400 dark:text-indigo-400"
+              >
+                {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : "Resend OTP"}
+              </button>
+            </div>
+          </form>
+        )
+      ) : mode === "signup" && pendingUser ? (
         <form onSubmit={handleVerifyOtp} noValidate className="space-y-5">
           <div>
             <label className="mb-2.5 block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -714,6 +969,17 @@ export default function AuthForm() {
                 {errors.password}
               </p>
             )}
+            {mode === "signin" && (
+              <div className="mt-2 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => switchMode("forgot")}
+                  className="text-xs font-semibold text-indigo-600 hover:text-indigo-500 dark:text-indigo-400"
+                >
+                  Forgot Password?
+                </button>
+              </div>
+            )}
           </div>
 
           {mode === "signup" && (
@@ -765,9 +1031,11 @@ export default function AuthForm() {
             className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 transition-all hover:from-indigo-500 hover:to-violet-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/30 active:scale-[0.99] disabled:opacity-60"
           >
             {isSubmitting
-              ? "Sending OTP to email..."
+              ? mode === "signin"
+                ? "Signing in..."
+                : "Sending OTP to email..."
               : mode === "signin"
-              ? "Sign In to Portal"
+              ? "Sign In as Admin"
               : "Send Verification OTP"}
             {!isSubmitting && (
               <svg
