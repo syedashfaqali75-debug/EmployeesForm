@@ -7,6 +7,7 @@ import {
 } from "@/lib/otp";
 import prisma from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
+import { findUserByEmail, normalizeEmail } from "@/lib/userLookup";
 
 function escapeHtml(str) {
   return str
@@ -41,7 +42,7 @@ export async function POST(request) {
   try {
     const body = await request.json();
     const fullName = typeof body?.fullName === "string" ? body.fullName.trim() : "";
-    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const email = normalizeEmail(body?.email);
     const isResend = Boolean(body?.resend);
 
     if (!fullName || fullName.length < 2) {
@@ -66,7 +67,7 @@ export async function POST(request) {
       );
     }
 
-    const existingUser = await prisma.user.findUnique({ where: { email } });
+    const existingUser = await findUserByEmail(email);
     if (existingUser) {
       return NextResponse.json(
         { error: "An account with this email already exists. Please Sign In." },

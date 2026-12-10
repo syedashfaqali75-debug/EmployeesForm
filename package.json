@@ -7,6 +7,9 @@
     "build": "prisma generate && next build",
     "postinstall": "prisma generate",
     "db:seed": "prisma db seed",
+    "db:backup": "node scripts/backup-db.mjs",
+    "admin:init": "node scripts/init-admin.mjs",
+    "test:api": "node scripts/run-tests.mjs",
     "start": "next start",
     "lint": "eslint"
   },

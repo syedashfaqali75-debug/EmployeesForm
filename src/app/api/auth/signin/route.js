@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
 import { verifyPassword } from "@/lib/password";
 import { AUTH_COOKIE_NAME, signJwt } from "@/lib/jwt";
+import { getUserRole } from "@/lib/roles";
+import { findUserByEmail, normalizeEmail } from "@/lib/userLookup";
+import { ensureConfiguredAdmin } from "@/lib/adminBootstrap";
 
 export async function POST(request) {
   try {
     const body = await request.json();
-    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const email = normalizeEmail(body?.email);
     const password = typeof body?.password === "string" ? body.password : "";
 
     if (!process.env.DATABASE_URL && !process.env.MONGODB_URI) {
@@ -23,7 +25,8 @@ export async function POST(request) {
       );
     }
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    await ensureConfiguredAdmin();
+    const user = await findUserByEmail(email);
 
     if (!user || !verifyPassword(password, user.passwordHash)) {
       return NextResponse.json(
@@ -37,7 +40,7 @@ export async function POST(request) {
       sub: user.id,
       email: user.email,
       name: user.fullName,
-      role: "Admin",
+      role: getUserRole(user),
       accountStatus,
     });
 
@@ -47,6 +50,7 @@ export async function POST(request) {
       user: {
         name: user.fullName,
         email: user.email,
+        role: getUserRole(user),
         accountStatus,
       },
     });

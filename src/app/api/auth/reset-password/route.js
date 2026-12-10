@@ -2,6 +2,8 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
+import { findUserByEmail, normalizeEmail } from "@/lib/userLookup";
+import { clearLoginFailures } from "@/lib/rateLimit";
 
 function hashResetOtp(email, otp) {
   const secret = process.env.OTP_SECRET || process.env.RESEND_API_KEY || "dev-reset-secret";
@@ -21,7 +23,7 @@ export async function POST(request) {
     }
 
     const body = await request.json();
-    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const email = normalizeEmail(body?.email);
     const otp = typeof body?.otp === "string" ? body.otp.trim() : "";
     const newPassword = typeof body?.newPassword === "string" ? body.newPassword : "";
 
@@ -74,12 +76,14 @@ export async function POST(request) {
       );
     }
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await findUserByEmail(email);
     if (!user) {
       return NextResponse.json({ error: "Account not found." }, { status: 404 });
     }
 
-    // Mark token single-use and update password hash
+    const canonicalEmail = user.email.trim().toLowerCase();
+
+    // Mark token single-use, normalize stored email, and update password hash
     await prisma.$transaction([
       prisma.passwordResetToken.update({
         where: { id: tokenRecord.id },
@@ -87,9 +91,16 @@ export async function POST(request) {
       }),
       prisma.user.update({
         where: { id: user.id },
-        data: { passwordHash: hashPassword(newPassword) },
+        data: { email: canonicalEmail, passwordHash: hashPassword(newPassword) },
       }),
     ]);
+
+    // Clear any brute-force lockouts so the user can sign in immediately
+    clearLoginFailures(`admin:${canonicalEmail}`);
+    clearLoginFailures(`employee:${canonicalEmail}`);
+    if (user.employeeId) {
+      clearLoginFailures(`employee:${user.employeeId.toLowerCase()}`);
+    }
 
     return NextResponse.json({
       success: true,

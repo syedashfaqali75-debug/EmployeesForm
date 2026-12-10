@@ -255,9 +255,11 @@ export default function AuthForm() {
         }
 
         localStorage.setItem("hr_portal_user", JSON.stringify(data.user));
-        setStatusMessage("Signed in! Redirecting to your Dashboard...");
+        const dest = data.user?.role === "ADMIN" ? "/admin" : "/employee";
+        setStatusMessage("Signed in! Redirecting...");
         toast.success("Signed In", `Welcome back, ${data.user.name}!`);
-        router.push("/dashboard");
+        router.push(dest);
+        router.refresh();
       } catch {
         setApiError("Network error while signing in. Please try again.");
         toast.error("Network Error", "Unable to sign in. Please try again.");
@@ -592,7 +594,7 @@ export default function AuthForm() {
       <div className="mb-6">
         <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300">
           <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
-          Admin Console
+          Employee Portal
         </div>
         <h2 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white">
           {mode === "forgot"
@@ -600,10 +602,10 @@ export default function AuthForm() {
               ? "Forgot Password"
               : "Set New Password"
             : pendingUser
-            ? "Verify admin email"
+            ? "Verify your email"
             : mode === "signin"
-            ? "Admin Sign In"
-            : "Create admin account"}
+            ? "Sign In"
+            : "Create employee account"}
         </h2>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           {mode === "forgot"
@@ -613,8 +615,8 @@ export default function AuthForm() {
             : pendingUser
             ? `Enter the 6-digit OTP sent to ${pendingUser.email}.`
             : mode === "signin"
-            ? "Sign in with your admin credentials to access the dashboard."
-            : "Register an admin account and verify your email with a 6-digit OTP."}
+            ? "Sign in with your email and password."
+            : "Register an employee account and verify your email with a 6-digit OTP."}
         </p>
       </div>
 
@@ -1035,7 +1037,7 @@ export default function AuthForm() {
                 ? "Signing in..."
                 : "Sending OTP to email..."
               : mode === "signin"
-              ? "Sign In as Admin"
+              ? "Sign In"
               : "Send Verification OTP"}
             {!isSubmitting && (
               <svg

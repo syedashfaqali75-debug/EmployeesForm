@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { OTP_COOKIE_NAME, verifyOtpCookieToken } from "@/lib/otp";
 import prisma from "@/lib/prisma";
+import { findUserByEmail, normalizeEmail } from "@/lib/userLookup";
 
 export async function POST(request) {
   try {
     const body = await request.json();
-    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const email = normalizeEmail(body?.email);
     const otp = typeof body?.otp === "string" ? body.otp.trim() : "";
 
     if (!email) {
@@ -43,7 +44,7 @@ export async function POST(request) {
       return NextResponse.json({ error: verification.error }, { status: 400 });
     }
 
-    const existing = await prisma.user.findUnique({ where: { email } });
+    const existing = await findUserByEmail(email);
     if (!existing) {
       await prisma.user.create({
         data: {
@@ -51,6 +52,7 @@ export async function POST(request) {
           email,
           passwordHash: verification.passwordHash,
           verified: true,
+          role: "EMPLOYEE",
         },
       });
     }

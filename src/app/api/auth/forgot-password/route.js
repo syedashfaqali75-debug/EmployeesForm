@@ -2,6 +2,9 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { generateSixDigitOtp } from "@/lib/otp";
+import { getUserRole } from "@/lib/roles";
+import { findUserByEmail, normalizeEmail } from "@/lib/userLookup";
+import { ensureConfiguredAdmin } from "@/lib/adminBootstrap";
 
 const RESET_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
@@ -34,20 +37,38 @@ export async function POST(request) {
     }
 
     const body = await request.json();
-    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const email = normalizeEmail(body?.email);
 
     const emailError = validateEmail(email);
     if (emailError) {
       return NextResponse.json({ error: emailError }, { status: 400 });
     }
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    const audience = typeof body?.audience === "string" ? body.audience.toLowerCase() : "";
+    if (audience === "admin") {
+      await ensureConfiguredAdmin();
+    }
+
+    const user = await findUserByEmail(email);
     if (!user) {
       return NextResponse.json(
         { error: "No registered account found with this email address." },
         { status: 404 }
       );
     }
+
+    // Optional: when called from the Admin or Employee login page, only accounts
+    // of that portal may request a reset code.
+    if (audience === "admin" || audience === "employee") {
+      if (getUserRole(user).toLowerCase() !== audience) {
+        return NextResponse.json(
+          { error: `No ${audience} account found with this email address.` },
+          { status: 404 }
+        );
+      }
+    }
+
+    const canonicalEmail = user.email.trim().toLowerCase();
 
     const apiKey = process.env.RESEND_API_KEY;
     const fromEmail = process.env.RESEND_FROM_EMAIL;
@@ -60,16 +81,16 @@ export async function POST(request) {
 
     // Invalidate any previous unused reset tokens for this email
     await prisma.passwordResetToken.updateMany({
-      where: { email, used: false },
+      where: { email: canonicalEmail, used: false },
       data: { used: true },
     });
 
     const otp = generateSixDigitOtp();
-    const otpHash = hashResetOtp(email, otp);
+    const otpHash = hashResetOtp(canonicalEmail, otp);
 
     await prisma.passwordResetToken.create({
       data: {
-        email,
+        email: canonicalEmail,
         otpHash,
         expiresAt: new Date(Date.now() + RESET_TTL_MS),
         used: false,

@@ -1,6 +1,95 @@
 const { PrismaClient } = require("@prisma/client");
+const crypto = require("crypto");
 
 const prisma = new PrismaClient();
+
+// Same algorithm as src/lib/password.js (scrypt + random salt), so passwords
+// created here can be verified by the app.
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const key = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `${salt}:${key}`;
+}
+
+for (const file of [".env", ".env.local"]) {
+  try {
+    process.loadEnvFile(file);
+  } catch {
+    // optional env file
+  }
+}
+
+async function seedAccessControl() {
+  const adminEmail = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
+  const adminPassword = process.env.ADMIN_PASSWORD || "";
+  const promoteEmails = (process.env.ADMIN_EMAILS || "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+
+  // 1. Initialize or promote the configured admin only when env credentials are provided
+  //    (never hardcode an admin password in source code).
+  if (adminEmail && adminPassword) {
+    const existingAdmin =
+      (await prisma.user.findUnique({ where: { email: adminEmail } })) ||
+      (await prisma.user.findFirst({
+        where: { email: { equals: adminEmail, mode: "insensitive" } },
+      }));
+
+    if (!existingAdmin) {
+      await prisma.user.create({
+        data: {
+          fullName: process.env.ADMIN_NAME || "System Administrator",
+          email: adminEmail,
+          passwordHash: hashPassword(adminPassword),
+          verified: true,
+          role: "ADMIN",
+        },
+      });
+      console.log(`Created admin account: ${adminEmail}`);
+    } else if (existingAdmin.role !== "ADMIN" || existingAdmin.email !== adminEmail) {
+      await prisma.user.update({
+        where: { id: existingAdmin.id },
+        data: { role: "ADMIN", email: adminEmail, verified: true },
+      });
+    }
+  } else {
+    console.log(
+      "Note: Set ADMIN_EMAIL and ADMIN_PASSWORD in .env / .env.local and run `npm run admin:init` to initialize an administrator."
+    );
+  }
+
+  // 2. Old accounts have no role. Give them EMPLOYEE (or ADMIN if listed in ADMIN_EMAILS)
+  //    and link them to their Employee record by email. Nothing is deleted.
+  const users = await prisma.user.findMany();
+  for (const user of users) {
+    const data = {};
+    if (!user.role) {
+      data.role = promoteEmails.includes(user.email) ? "ADMIN" : "EMPLOYEE";
+    } else if (promoteEmails.includes(user.email) && user.role !== "ADMIN") {
+      data.role = "ADMIN";
+    }
+    if (!user.employeeId && (data.role || user.role) !== "ADMIN") {
+      const emp = await prisma.employee.findFirst({ where: { email: user.email } });
+      if (emp) data.employeeId = emp.employeeId;
+    }
+    if (Object.keys(data).length > 0) {
+      await prisma.user.update({ where: { id: user.id }, data });
+    }
+  }
+
+  // 3. Departments: defaults + every department already used by an employee.
+  const names = new Set(["Engineering", "People & HR", "Finance", "Operations"]);
+  const employees = await prisma.employee.findMany({ select: { department: true } });
+  employees.forEach((e) => e.department && names.add(e.department));
+  for (const name of names) {
+    await prisma.department.upsert({
+      where: { name },
+      update: {},
+      create: { name, description: `${name} department` },
+    });
+  }
+}
 
 async function main() {
   console.log("Seeding EmployeesForm MongoDB database...");
@@ -211,6 +300,8 @@ async function main() {
       ],
     });
   }
+
+  await seedAccessControl();
 
   console.log("Seed completed successfully.");
 }

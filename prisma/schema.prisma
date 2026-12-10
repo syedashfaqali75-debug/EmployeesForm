@@ -13,10 +13,22 @@ model User {
   email        String   @unique
   passwordHash String
   verified     Boolean  @default(true)
+  role         String?
+  employeeId   String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
   @@map("users")
+}
+
+model Department {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  name        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("departments")
 }
 
 model Employee {
@@ -50,6 +62,8 @@ model LeaveRequest {
   days      Int
   reason    String
   status    String   @default("Pending")
+  adminNote  String?
+  reviewedBy String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

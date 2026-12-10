@@ -329,7 +329,7 @@ export default function EmployeeForm() {
       setTouched({});
       setErrors({});
       setSubmitAttempted(false);
-      router.push("/");
+      router.push("/employee/login");
     } catch {
       setApiError("Network error while saving employee. Please try again.");
       toast.error("Network Error", "Unable to save employee. Please try again.");
