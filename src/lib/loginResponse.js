@@ -1,25 +1,40 @@
 import { NextResponse } from "next/server";
-import { AUTH_COOKIE_NAME, signJwt } from "@/lib/jwt";
+import { AUTH_COOKIE_NAME, JWT_TTL_SECONDS, signJwt } from "@/lib/jwt";
 import { getUserRole } from "@/lib/roles";
 
-// Creates the logged-in response: signs a JWT that contains the user's role and
-// stores it in an httpOnly cookie (JavaScript in the browser cannot read it, which
-// protects it from XSS attacks). This cookie IS the "session".
+// Creates the logged-in response: signs an HS256 JWT containing the user's identity
+// and role, sets it in an httpOnly cookie (XSS-safe browser session), and returns
+// `jwtToken` + `expiresIn` in JSON so API/Bearer clients can also authenticate.
 export function buildLoginResponse(user, redirectTo) {
   const role = getUserRole(user);
   const accountStatus = user.verified ? "Active" : "Pending";
-  const jwtToken = signJwt({
-    sub: user.id,
-    email: user.email,
-    name: user.fullName,
-    role,
-    accountStatus,
-  });
+  const jwtToken = signJwt(
+    {
+      sub: user.id,
+      email: user.email,
+      name: user.fullName,
+      employeeId: user.employeeId || null,
+      role,
+      tokenType: "access",
+      accountStatus,
+    },
+    JWT_TTL_SECONDS
+  );
 
   const response = NextResponse.json({
     success: true,
     redirectTo,
-    user: { name: user.fullName, email: user.email, role, accountStatus },
+    jwtToken,
+    tokenType: "Bearer",
+    expiresIn: JWT_TTL_SECONDS,
+    user: {
+      id: user.id,
+      name: user.fullName,
+      email: user.email,
+      employeeId: user.employeeId || null,
+      role,
+      accountStatus,
+    },
   });
 
   response.cookies.set(AUTH_COOKIE_NAME, jwtToken, {
@@ -27,7 +42,7 @@ export function buildLoginResponse(user, redirectTo) {
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: 60 * 60 * 24,
+    maxAge: JWT_TTL_SECONDS,
   });
 
   return response;

@@ -40,6 +40,7 @@ export function serializeEmployee(emp, hasLogin = false) {
     address: emp.address,
     department: emp.department,
     jobTitle: emp.role,
+    managerId: emp.managerId || null,
     createdAt: emp.createdAt,
     hasLogin,
   };

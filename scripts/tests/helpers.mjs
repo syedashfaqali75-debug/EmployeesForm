@@ -10,15 +10,10 @@ const { PrismaClient } = prismaPkg;
 export const BASE = process.env.TEST_BASE_URL || "http://localhost:3100";
 export const prisma = new PrismaClient();
 
-// Use ADMIN_EMAIL / ADMIN_PASSWORD from env when configured; otherwise generate
-// an ephemeral test-only admin with a random password (never hardcode admin passwords).
-const USING_EPHEMERAL_ADMIN = !(process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD);
-export const ADMIN_EMAIL = USING_EPHEMERAL_ADMIN
-  ? "test.ephemeral.admin@example.com"
-  : process.env.ADMIN_EMAIL.trim().toLowerCase();
-export const ADMIN_PASSWORD = USING_EPHEMERAL_ADMIN
-  ? `TmpAdm1n_${crypto.randomBytes(12).toString("hex")}`
-  : process.env.ADMIN_PASSWORD;
+// Always use an isolated ephemeral test admin so automated tests never touch
+// or break when the real administrator changes their password via Forgot Password.
+export const ADMIN_EMAIL = "test.ephemeral.admin@example.com";
+export const ADMIN_PASSWORD = `TmpAdm1n_${crypto.randomBytes(12).toString("hex")}`;
 
 export const TEST_EMP = {
   employeeId: "TEST-9001",
@@ -109,19 +104,7 @@ export function section(title) {
 }
 
 export async function loginAdmin() {
-  if (USING_EPHEMERAL_ADMIN) {
-    await prisma.user.upsert({
-      where: { email: ADMIN_EMAIL },
-      update: { passwordHash: hashPassword(ADMIN_PASSWORD), role: "ADMIN", verified: true },
-      create: {
-        fullName: "Ephemeral Test Admin",
-        email: ADMIN_EMAIL,
-        passwordHash: hashPassword(ADMIN_PASSWORD),
-        role: "ADMIN",
-        verified: true,
-      },
-    });
-  }
+  await ensureTestAdmin();
   const client = new Client();
   const res = await client.post("/api/auth/admin/login", {
     email: ADMIN_EMAIL,
@@ -138,8 +121,23 @@ export async function loginEmployee(identifier = TEST_EMP.email, password = TEST
   return client;
 }
 
+export async function ensureTestAdmin() {
+  await prisma.user.upsert({
+    where: { email: ADMIN_EMAIL },
+    update: { passwordHash: hashPassword(ADMIN_PASSWORD), role: "ADMIN", verified: true },
+    create: {
+      fullName: "Ephemeral Test Admin",
+      email: ADMIN_EMAIL,
+      passwordHash: hashPassword(ADMIN_PASSWORD),
+      role: "ADMIN",
+      verified: true,
+    },
+  });
+}
+
 // Creates (or resets) a known employee login used by the tests.
 export async function ensureTestEmployee() {
+  await ensureTestAdmin();
   await prisma.employee.upsert({
     where: { employeeId: TEST_EMP.employeeId },
     update: { email: TEST_EMP.email, name: TEST_EMP.name },
@@ -176,14 +174,35 @@ export async function cleanupTestData() {
   });
   const emails = new Set([
     TEST_EMP.email,
+    ADMIN_EMAIL,
     "test.admin.reset@example.com",
     ...testEmployees.map((e) => e.email),
   ]);
-  if (USING_EPHEMERAL_ADMIN) emails.add(ADMIN_EMAIL);
   const emailList = [...emails];
 
   await prisma.leaveRequest.deleteMany({ where: { email: { in: emailList } } });
   await prisma.attendanceRecord.deleteMany({ where: { email: { in: emailList } } });
+  await prisma.expenseClaim.deleteMany({ where: { email: { in: emailList } } });
+  await prisma.helpdeskTicket.deleteMany({ where: { email: { in: emailList } } });
+  await prisma.recognition.deleteMany({
+    where: {
+      OR: [{ fromName: TEST_EMP.name }, { toName: { startsWith: "TEST " } }],
+    },
+  });
+  await prisma.performanceGoal.deleteMany({
+    where: {
+      OR: [{ email: { in: emailList } }, { title: { startsWith: "TEST KPI " } }],
+    },
+  });
+  await prisma.learningCourse.deleteMany({ where: { title: { startsWith: "TEST Course " } } });
+  await prisma.engagementSurvey.deleteMany({
+    where: {
+      OR: [
+        { question: { contains: ADMIN_EMAIL } },
+        { question: { contains: TEST_EMP.email } },
+      ],
+    },
+  });
   await prisma.passwordResetToken.deleteMany({ where: { email: { in: emailList } } });
   await prisma.user.deleteMany({ where: { email: { in: emailList } } });
   await prisma.employee.deleteMany({ where: { employeeId: { startsWith: "TEST-" } } });

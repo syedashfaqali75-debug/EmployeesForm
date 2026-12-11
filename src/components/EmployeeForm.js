@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useRef, useSyncExternalStore } from "react";
+import { useState, useRef, useEffect, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ToastProvider";
+import { buildJwtHeaders, clearClientJwts } from "@/lib/clientJwt";
 
 const INITIAL_VALUES = {
   employeeId: "",
@@ -44,7 +45,7 @@ const GENDER_OPTIONS = [
   { value: "Prefer not to say", label: "Prefer not to say" },
 ];
 
-const FIELD_ORDER = ["employeeId", "name", "email", "phone", "gender", "address"];
+const FIELD_ORDER = ["name", "email", "phone", "gender", "address"];
 
 const FIELD_LABELS = {
   employeeId: "Employee ID",
@@ -195,7 +196,7 @@ function ValidPill({ label = "Valid" }) {
   );
 }
 
-export default function EmployeeForm() {
+export default function EmployeeForm({ initialEmployeeId = "" }) {
   const router = useRouter();
   const toast = useToast();
   const signedInUser = useSyncExternalStore(
@@ -205,6 +206,7 @@ export default function EmployeeForm() {
   );
 
   const [values, setValues] = useState(INITIAL_VALUES);
+  const [autoEmployeeId, setAutoEmployeeId] = useState(initialEmployeeId || "Generating...");
   const [touched, setTouched] = useState({});
   const [errors, setErrors] = useState({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
@@ -213,6 +215,25 @@ export default function EmployeeForm() {
   const [submittedSuccess, setSubmittedSuccess] = useState(null);
 
   const fieldRefs = useRef({});
+
+  useEffect(() => {
+    let active = true;
+    async function fetchNextId() {
+      try {
+        const res = await fetch("/api/employees/next-id", { cache: "no-store" });
+        const data = await res.json().catch(() => null);
+        if (active && res.ok && data?.employeeId) {
+          setAutoEmployeeId(data.employeeId);
+        }
+      } catch {
+        // fallback label remains EMP-AUTO; server generates exact ID on submit
+      }
+    }
+    fetchNextId();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const effectiveValues = {
     ...values,
@@ -296,7 +317,6 @@ export default function EmployeeForm() {
     }
 
     const payload = {
-      employeeId: effectiveValues.employeeId.trim(),
       name: effectiveValues.name.trim(),
       email: effectiveValues.email.trim(),
       phone: effectiveValues.phone.trim(),
@@ -308,7 +328,7 @@ export default function EmployeeForm() {
     try {
       const response = await fetch("/api/employees", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: buildJwtHeaders({ "Content-Type": "application/json" }, true),
         body: JSON.stringify(payload),
       });
 
@@ -320,11 +340,14 @@ export default function EmployeeForm() {
         return;
       }
 
-      setSubmittedSuccess(payload);
+      const assignedId = data?.employee?.employeeId || autoEmployeeId;
+      setSubmittedSuccess({ ...payload, employeeId: assignedId });
       toast.success(
         "Employee Registered",
-        `${payload.name} (${payload.employeeId}) saved. Redirecting to login...`
+        `Your Employee ID is ${assignedId}. Redirecting to Employee Login...`,
+        6000
       );
+      clearClientJwts();
       setValues(INITIAL_VALUES);
       setTouched({});
       setErrors({});
@@ -487,16 +510,12 @@ export default function EmployeeForm() {
                   htmlFor="employeeId"
                   className="text-sm font-medium text-slate-700 dark:text-slate-200"
                 >
-                  Employee ID <span className="text-rose-500">*</span>
+                  Employee ID
                 </label>
-                {isFieldValid("employeeId") && <ValidPill />}
+                <ValidPill label="Auto-Generated" />
               </div>
               <div className="group relative">
-                <span
-                  className={`pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors ${iconColorClass(
-                    "employeeId"
-                  )}`}
-                >
+                <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-emerald-500">
                   <svg
                     className="h-4 w-4"
                     fill="none"
@@ -513,29 +532,14 @@ export default function EmployeeForm() {
                   </svg>
                 </span>
                 <input
-                  ref={(el) => {
-                    fieldRefs.current.employeeId = el;
-                  }}
                   id="employeeId"
                   name="employeeId"
                   type="text"
-                  placeholder="e.g. EMP-1042"
-                  value={effectiveValues.employeeId}
-                  onChange={(e) => handleChange("employeeId", e.target.value)}
-                  onBlur={() => handleBlur("employeeId")}
-                  aria-invalid={Boolean(errors.employeeId)}
-                  aria-describedby={errors.employeeId ? "employeeId-error" : undefined}
-                  className={inputWithIconClass("employeeId")}
+                  readOnly
+                  value={autoEmployeeId}
+                  className="w-full cursor-not-allowed rounded-xl border border-emerald-500/70 bg-slate-50/90 py-3 pl-10 pr-4 font-mono text-sm font-semibold text-indigo-700 shadow-xs focus:outline-none dark:border-emerald-500/60 dark:bg-slate-950/70 dark:text-indigo-300"
                 />
               </div>
-              {errors.employeeId && (
-                <p
-                  id="employeeId-error"
-                  className="mt-1.5 text-xs font-medium text-rose-600 dark:text-rose-400"
-                >
-                  {errors.employeeId}
-                </p>
-              )}
             </div>
 
             <div>

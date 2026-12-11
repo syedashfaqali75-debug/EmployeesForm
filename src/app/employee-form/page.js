@@ -1,13 +1,18 @@
 import Link from "next/link";
 import EmployeeForm from "@/components/EmployeeForm";
 import ThemeToggle from "@/components/ThemeToggle";
+import { generateNextEmployeeId } from "@/lib/employeeId";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = {
   title: "Employee Registration | EmployeesForm",
   description: "Register a new employee with full field validation.",
 };
 
-export default function EmployeeFormPage() {
+export default async function EmployeeFormPage() {
+  const nextEmployeeId = await generateNextEmployeeId().catch(() => "");
+
   return (
     <div className="relative flex-1 overflow-hidden bg-slate-50 transition-colors duration-200 dark:bg-slate-950">
       {/* Ambient multi-tone glow backdrop */}
@@ -58,7 +63,7 @@ export default function EmployeeFormPage() {
           </p>
         </header>
 
-        <EmployeeForm />
+        <EmployeeForm initialEmployeeId={nextEmployeeId} />
       </main>
     </div>
   );

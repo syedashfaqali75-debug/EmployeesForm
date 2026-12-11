@@ -9,15 +9,15 @@ export const metadata = {
 const PORTALS = [
   {
     href: "/admin/login",
-    title: "Admin Login",
-    desc: "Manage employees, departments, attendance, leave requests and reports.",
-    cta: "Continue as Admin",
+    title: "Admin / HR Login",
+    desc: "Approve leaves, monitor attendance & shifts, process payroll, reimburse travel expenses, set KPIs, create courses, manage rewards, directory & org chart, and resolve tickets.",
+    cta: "Continue as Admin / HR",
     accent: "from-indigo-600 to-violet-600",
   },
   {
     href: "/employee/login",
     title: "Employee Login",
-    desc: "View your profile and attendance, apply for leave and check its status.",
+    desc: "Manage leave, attendance, payroll, travel & expenses, performance, learning, recognition, directory, and service desk.",
     cta: "Continue as Employee",
     accent: "from-emerald-600 to-teal-600",
   },

@@ -1,24 +1,80 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import ThemeToggle from "@/components/ThemeToggle";
+import HrNotificationBell from "@/components/HrNotificationBell";
+import HrSearchBox from "@/components/HrSearchBox";
 import { useToast } from "@/components/ToastProvider";
+import { buildJwtHeaders, clearClientJwts } from "@/lib/clientJwt";
 
-// Shared layout for the Admin and Employee dashboards:
-// top bar + sidebar (desktop) + scrollable tab strip (mobile).
-export default function AppShell({ portal, user, navItems, loginHref, children }) {
+// Shared layout for the Admin/HR and Employee dashboards:
+// top bar (with live JWT session status) + sidebar (desktop) + scrollable tab strip (mobile).
+export default function AppShell({
+  portal,
+  user,
+  navItems,
+  loginHref,
+  showNotifications = false,
+  children,
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const toast = useToast();
+  const jwtBoxRef = useRef(null);
+
+  const [jwtOpen, setJwtOpen] = useState(false);
+  const [jwtInfo, setJwtInfo] = useState(null);
 
   const isActive = (item) =>
-    item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
+    item.exact
+      ? pathname === item.href
+      : pathname === item.href || pathname.startsWith(`${item.href}/`);
+
+  useEffect(() => {
+    let active = true;
+    async function verifySessionJwt() {
+      try {
+        const res = await fetch("/api/auth/session", {
+          cache: "no-store",
+          headers: buildJwtHeaders(),
+        });
+        if (res.status === 401) {
+          clearClientJwts();
+          router.replace(loginHref);
+          return;
+        }
+        const data = await res.json().catch(() => null);
+        if (active && res.ok && data?.authenticated) {
+          setJwtInfo(data);
+        }
+      } catch {
+        // ignore transient network errors
+      }
+    }
+    verifySessionJwt();
+    return () => {
+      active = false;
+    };
+  }, [pathname, loginHref, router]);
+
+  useEffect(() => {
+    if (!jwtOpen) return undefined;
+    function onOutside(e) {
+      if (jwtBoxRef.current && !jwtBoxRef.current.contains(e.target)) {
+        setJwtOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onOutside);
+    return () => document.removeEventListener("mousedown", onOutside);
+  }, [jwtOpen]);
 
   async function handleSignOut() {
     await fetch("/api/auth/signout", { method: "POST" });
     localStorage.removeItem("hr_portal_user");
-    toast.info("Signed Out", "You have been signed out.");
+    clearClientJwts();
+    toast.info("Signed Out", "Your JWT session has been signed out.");
     router.push(loginHref);
     router.refresh();
   }
@@ -32,7 +88,10 @@ export default function AppShell({ portal, user, navItems, loginHref, children }
 
       <div className="relative mx-auto flex min-h-screen max-w-7xl flex-col px-4 py-6 sm:px-6 lg:px-8">
         <header className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white/85 px-4 py-3 shadow-xs backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/85">
-          <div className="inline-flex items-center gap-2.5">
+          <Link
+            href={portal.toLowerCase().startsWith("admin") ? "/admin" : "/employee"}
+            className="inline-flex shrink-0 items-center gap-2.5"
+          >
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-sm font-bold text-white shadow-md shadow-indigo-500/20">
               EF
             </span>
@@ -44,9 +103,70 @@ export default function AppShell({ portal, user, navItems, loginHref, children }
                 {portal} Portal
               </span>
             </div>
-          </div>
+          </Link>
+
+          {showNotifications && (
+            <div className="order-3 w-full sm:order-none sm:ml-auto sm:w-auto">
+              <HrSearchBox />
+            </div>
+          )}
 
           <div className="flex items-center gap-2.5">
+            {showNotifications && <HrNotificationBell />}
+            {/* JWT Active Session Badge & Inspector */}
+            <div ref={jwtBoxRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setJwtOpen((prev) => !prev)}
+                title="View active JWT session details"
+                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/90 bg-emerald-50/90 px-2.5 py-1.5 text-[11px] font-bold text-emerald-700 shadow-xs transition-all hover:border-emerald-300 hover:bg-emerald-100/80 dark:border-emerald-900/70 dark:bg-emerald-950/60 dark:text-emerald-300"
+              >
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                <span>JWT Active</span>
+              </button>
+
+              {jwtOpen && (
+                <div className="absolute right-0 z-50 mt-2 w-72 rounded-2xl border border-slate-200 bg-white p-4 text-xs shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2 dark:border-slate-800">
+                    <span className="font-bold text-slate-900 dark:text-white">
+                      JWT Session Verified
+                    </span>
+                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300">
+                      {jwtInfo?.user?.accountStatus || "Active"}
+                    </span>
+                  </div>
+                  <dl className="mt-2.5 space-y-1.5 text-[11px]">
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-slate-500">Role Claim</dt>
+                      <dd className="font-mono font-semibold text-indigo-600 dark:text-indigo-400">
+                        {jwtInfo?.user?.role || user.role}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-slate-500">Algorithm</dt>
+                      <dd className="font-mono text-slate-700 dark:text-slate-300">HS256</dd>
+                    </div>
+                    {jwtInfo?.tokenPreview && (
+                      <div>
+                        <dt className="text-slate-500">Signed Token</dt>
+                        <dd className="mt-0.5 truncate rounded-lg bg-slate-100 px-2 py-1 font-mono text-[10px] text-slate-700 dark:bg-slate-950 dark:text-slate-300">
+                          {jwtInfo.tokenPreview}
+                        </dd>
+                      </div>
+                    )}
+                    {jwtInfo?.expiresAt && (
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-slate-500">Expires</dt>
+                        <dd className="text-slate-700 dark:text-slate-300">
+                          {new Date(jwtInfo.expiresAt).toLocaleString()}
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                </div>
+              )}
+            </div>
+
             <div className="hidden text-right sm:block">
               <p className="text-xs font-semibold text-slate-900 dark:text-white">{user.name}</p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">{user.email}</p>

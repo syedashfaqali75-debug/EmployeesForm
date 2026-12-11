@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import PortalShell from "@/components/PortalShell";
 import { useToast } from "@/components/ToastProvider";
+import { getTodayDateString, validateLeaveDates } from "@/lib/validators";
 
 const LEAVE_TYPES = ["Casual Leave", "Sick Leave", "Earned Leave", "Comp-off", "WFH"];
 
@@ -16,10 +17,12 @@ export default function LeavePage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
+  const [todayIso] = useState(() => getTodayDateString());
   const [leaveType, setLeaveType] = useState("Casual Leave");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [reason, setReason] = useState("");
+  const [formErrors, setFormErrors] = useState({});
 
   async function loadLeaveData() {
     const res = await fetch("/api/leave", { cache: "no-store" });
@@ -57,15 +60,43 @@ export default function LeavePage() {
 
   async function handleSubmit(e) {
     e.preventDefault();
+    const currentToday = getTodayDateString();
+    const dateCheck = validateLeaveDates(startDate, endDate, { todayIso: currentToday });
+    const nextErrors = { ...dateCheck.errors };
+    if (!reason.trim() || reason.trim().length < 5) {
+      nextErrors.reason = "Please provide a reason (at least 5 characters).";
+    }
+    setFormErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      toast.error(
+        "Leave Request Error",
+        nextErrors.startDate || nextErrors.endDate || nextErrors.reason
+      );
+      return;
+    }
+
+    const clientTz =
+      (typeof Intl !== "undefined" && Intl.DateTimeFormat().resolvedOptions().timeZone) || "";
+
     setSubmitting(true);
     try {
       const res = await fetch("/api/leave", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ leaveType, startDate, endDate, reason }),
+        headers: {
+          "Content-Type": "application/json",
+          ...(clientTz ? { "x-timezone": clientTz } : {}),
+        },
+        body: JSON.stringify({
+          leaveType,
+          startDate: dateCheck.startDate,
+          endDate: dateCheck.endDate,
+          reason: reason.trim(),
+          timeZone: clientTz || undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
+        if (data?.errors) setFormErrors(data.errors);
         toast.error("Leave Request Error", data?.error || "Could not submit leave.");
         return;
       }
@@ -73,6 +104,7 @@ export default function LeavePage() {
       setStartDate("");
       setEndDate("");
       setReason("");
+      setFormErrors({});
       await loadLeaveData();
     } catch {
       toast.error("Network Error", "Unable to submit leave request.");
@@ -83,6 +115,7 @@ export default function LeavePage() {
 
   const inputCls =
     "w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white";
+  const endDateMin = startDate && startDate > todayIso ? startDate : todayIso;
 
   return (
     <PortalShell
@@ -113,7 +146,7 @@ export default function LeavePage() {
           <h2 className="mb-4 text-lg font-semibold text-slate-900 dark:text-white">
             Apply for Leave / WFH / Comp-off
           </h2>
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} noValidate className="space-y-4">
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
                 Leave Type
@@ -137,10 +170,20 @@ export default function LeavePage() {
                 </label>
                 <input
                   type="date"
+                  min={todayIso}
                   value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setStartDate(next);
+                    if (endDate && next && endDate < next) setEndDate(next);
+                  }}
                   className={inputCls}
                 />
+                {formErrors.startDate && (
+                  <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">
+                    {formErrors.startDate}
+                  </p>
+                )}
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
@@ -148,10 +191,16 @@ export default function LeavePage() {
                 </label>
                 <input
                   type="date"
+                  min={endDateMin}
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
                   className={inputCls}
                 />
+                {formErrors.endDate && (
+                  <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">
+                    {formErrors.endDate}
+                  </p>
+                )}
               </div>
             </div>
             <div>
@@ -165,6 +214,11 @@ export default function LeavePage() {
                 onChange={(e) => setReason(e.target.value)}
                 className={inputCls}
               />
+              {formErrors.reason && (
+                <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">
+                  {formErrors.reason}
+                </p>
+              )}
             </div>
             <button
               type="submit"

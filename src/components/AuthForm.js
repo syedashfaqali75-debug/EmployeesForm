@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ToastProvider";
+import { saveClientJwt, saveRegistrationJwt } from "@/lib/clientJwt";
 
 const SIGN_IN_INITIAL = {
   email: "",
@@ -254,6 +255,7 @@ export default function AuthForm() {
           return;
         }
 
+        if (data?.jwtToken) saveClientJwt(data.jwtToken);
         localStorage.setItem("hr_portal_user", JSON.stringify(data.user));
         const dest = data.user?.role === "ADMIN" ? "/admin" : "/employee";
         setStatusMessage("Signed in! Redirecting...");
@@ -383,6 +385,7 @@ export default function AuthForm() {
         return;
       }
 
+      if (data?.registrationToken) saveRegistrationJwt(data.registrationToken);
       localStorage.setItem("hr_portal_user", JSON.stringify(pendingUser));
       setStatusMessage("Email verified! Redirecting to Employee Registration...");
       toast.success("Email Verified", "Account created and verified successfully.");

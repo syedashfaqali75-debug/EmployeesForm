@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ToastProvider";
 import ForgotPasswordPanel from "@/components/ForgotPasswordPanel";
+import { saveClientJwt } from "@/lib/clientJwt";
 import { validateEmail, validateEmployeeId } from "@/lib/validators";
 
 const CONFIG = {
@@ -97,6 +98,10 @@ export default function LoginCard({ variant }) {
         toast.error("Sign In Failed", msg);
         return;
       }
+      if (data?.jwtToken) saveClientJwt(data.jwtToken);
+      if (data?.user) {
+        localStorage.setItem("hr_portal_user", JSON.stringify(data.user));
+      }
       toast.success("Signed In", `Welcome, ${data.user?.name || "back"}!`);
       router.push(data.redirectTo || cfg.redirect);
       router.refresh();
@@ -125,9 +130,18 @@ export default function LoginCard({ variant }) {
 
         {view === "forgot" ? (
           <ForgotPasswordPanel
+            initialEmail={identifier}
             audience={cfg.audience}
-            onBack={() => setView("login")}
-            onDone={() => setView("login")}
+            onBack={() => {
+              setApiError("");
+              setView("login");
+            }}
+            onDone={(updatedEmail) => {
+              if (updatedEmail) setIdentifier(updatedEmail);
+              setPassword("");
+              setApiError("");
+              setView("login");
+            }}
           />
         ) : (
           <>

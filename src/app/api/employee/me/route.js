@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { ROLES } from "@/lib/roles";
-import { validateAddress, validatePhone } from "@/lib/validators";
+import { validateAddress, validatePhone, DEFAULT_ORG_TIMEZONE, getTodayDateString } from "@/lib/validators";
 import { badRequest, hasErrors, str } from "@/lib/apiHelpers";
 
 export async function GET(request) {
@@ -11,7 +11,7 @@ export async function GET(request) {
     if (!guard.ok) return guard.response;
 
     const email = guard.user.email.toLowerCase();
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getTodayDateString(DEFAULT_ORG_TIMEZONE);
 
     const [employee, leaves, attendance] = await Promise.all([
       prisma.employee.findFirst({ where: { email }, orderBy: { createdAt: "desc" } }),

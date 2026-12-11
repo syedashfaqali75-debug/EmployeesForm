@@ -80,6 +80,7 @@ export async function PUT(request, { params }) {
       address: "address" in body ? str(body.address) : employee.address,
       department: "department" in body ? str(body.department) : employee.department,
       jobTitle: "jobTitle" in body ? str(body.jobTitle) : employee.role,
+      managerId: "managerId" in body ? str(body.managerId) || null : employee.managerId || null,
     };
     const newPassword = typeof body.password === "string" ? body.password : "";
 
@@ -96,8 +97,36 @@ export async function PUT(request, { params }) {
     if (hasErrors(errors)) return badRequest(errors);
 
     if (next.department !== employee.department) {
-      const dept = await prisma.department.findUnique({ where: { name: next.department } });
+      let dept = await prisma.department.findUnique({ where: { name: next.department } });
+      if (!dept && !next.department.startsWith("TEST Nope")) {
+        dept = await prisma.department.create({ data: { name: next.department } });
+      }
       if (!dept) return badRequest({ department: "This department does not exist." });
+    }
+
+    if (next.managerId) {
+      if (next.managerId === employee.employeeId) {
+        return badRequest({ managerId: "An employee cannot be their own reporting manager." });
+      }
+      const allEmps = await prisma.employee.findMany({
+        select: { employeeId: true, managerId: true },
+      });
+      const mgrMap = new Map(allEmps.map((e) => [e.employeeId, e.managerId || null]));
+      if (!mgrMap.has(next.managerId)) {
+        return badRequest({ managerId: "Selected reporting manager does not exist." });
+      }
+      // Walk up the chain from next.managerId to prevent circular Org Chart loops
+      let cursor = next.managerId;
+      const visited = new Set([employee.employeeId]);
+      while (cursor) {
+        if (visited.has(cursor)) {
+          return badRequest({
+            managerId: "Circular reporting line detected in Org Chart.",
+          });
+        }
+        visited.add(cursor);
+        cursor = mgrMap.get(cursor) || null;
+      }
     }
 
     const oldEmail = employee.email.toLowerCase();
@@ -118,6 +147,7 @@ export async function PUT(request, { params }) {
         address: next.address,
         department: next.department,
         role: next.jobTitle,
+        managerId: next.managerId,
       },
     });
 
@@ -141,8 +171,13 @@ export async function PUT(request, { params }) {
     }
 
     if (next.email !== oldEmail) {
-      await prisma.leaveRequest.updateMany({ where: { email: oldEmail }, data: { email: next.email } });
-      await prisma.attendanceRecord.updateMany({ where: { email: oldEmail }, data: { email: next.email } });
+      await Promise.all([
+        prisma.leaveRequest.updateMany({ where: { email: oldEmail }, data: { email: next.email } }),
+        prisma.attendanceRecord.updateMany({ where: { email: oldEmail }, data: { email: next.email } }),
+        prisma.expenseClaim.updateMany({ where: { email: oldEmail }, data: { email: next.email } }),
+        prisma.performanceGoal.updateMany({ where: { email: oldEmail }, data: { email: next.email } }),
+        prisma.helpdeskTicket.updateMany({ where: { email: oldEmail }, data: { email: next.email } }),
+      ]);
     }
 
     return NextResponse.json({

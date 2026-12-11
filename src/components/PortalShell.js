@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import ThemeToggle from "@/components/ThemeToggle";
 import { useToast } from "@/components/ToastProvider";
+import { clearClientJwts } from "@/lib/clientJwt";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", short: "Overview" },
@@ -28,6 +29,7 @@ export default function PortalShell({ title, subtitle, children }) {
   async function handleSignOut() {
     await fetch("/api/auth/signout", { method: "POST" });
     localStorage.removeItem("hr_portal_user");
+    clearClientJwts();
     toast.info("Signed Out", "You have been signed out.");
     router.push("/");
   }

@@ -1,7 +1,9 @@
 import crypto from "crypto";
 
-const JWT_TTL_SECONDS = 60 * 60 * 24; // 24 hours
+export const JWT_TTL_SECONDS = 60 * 60 * 24; // 24 hours
 export const AUTH_COOKIE_NAME = "hr_auth_token";
+export const REGISTRATION_COOKIE_NAME = "hr_reg_token";
+export const REGISTRATION_JWT_TTL_SECONDS = 60 * 60 * 2; // 2 hours for completing employee registration
 
 function getJwtSecret() {
   return process.env.JWT_SECRET || process.env.RESEND_API_KEY || "dev-jwt-fallback-secret";
@@ -11,14 +13,15 @@ function base64UrlEncode(input) {
   return Buffer.from(input, "utf8").toString("base64url");
 }
 
-export function signJwt(payload) {
+export function signJwt(payload, ttlSeconds = JWT_TTL_SECONDS) {
   const header = base64UrlEncode(JSON.stringify({ alg: "HS256", typ: "JWT" }));
   const now = Math.floor(Date.now() / 1000);
   const body = base64UrlEncode(
     JSON.stringify({
+      iss: "employees-form",
       ...payload,
       iat: now,
-      exp: now + JWT_TTL_SECONDS,
+      exp: now + ttlSeconds,
     })
   );
   const signature = crypto
@@ -39,10 +42,21 @@ export function verifyJwt(token) {
     return { valid: false, error: "Invalid JWT format." };
   }
 
-  const [header, body, providedSig] = parts;
+  const [headerPart, body, providedSig] = parts;
+
+  let header;
+  try {
+    header = JSON.parse(Buffer.from(headerPart, "base64url").toString("utf8"));
+  } catch {
+    return { valid: false, error: "Malformed JWT header." };
+  }
+  if (header?.alg !== "HS256") {
+    return { valid: false, error: "Unsupported JWT algorithm." };
+  }
+
   const expectedSig = crypto
     .createHmac("sha256", getJwtSecret())
-    .update(`${header}.${body}`)
+    .update(`${headerPart}.${body}`)
     .digest("base64url");
 
   const bufA = Buffer.from(providedSig);
@@ -64,4 +78,12 @@ export function verifyJwt(token) {
   }
 
   return { valid: true, payload };
+}
+
+export function extractBearerToken(request) {
+  const authHeader = request?.headers?.get?.("authorization") || "";
+  if (/^Bearer\s+/i.test(authHeader)) {
+    return authHeader.replace(/^Bearer\s+/i, "").trim();
+  }
+  return "";
 }

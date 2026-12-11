@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
 import { OTP_COOKIE_NAME, verifyOtpCookieToken } from "@/lib/otp";
+import {
+  REGISTRATION_COOKIE_NAME,
+  REGISTRATION_JWT_TTL_SECONDS,
+  signJwt,
+} from "@/lib/jwt";
 import prisma from "@/lib/prisma";
 import { findUserByEmail, normalizeEmail } from "@/lib/userLookup";
 
@@ -44,9 +49,9 @@ export async function POST(request) {
       return NextResponse.json({ error: verification.error }, { status: 400 });
     }
 
-    const existing = await findUserByEmail(email);
-    if (!existing) {
-      await prisma.user.create({
+    let user = await findUserByEmail(email);
+    if (!user) {
+      user = await prisma.user.create({
         data: {
           fullName: verification.fullName || email.split("@")[0],
           email,
@@ -57,9 +62,29 @@ export async function POST(request) {
       });
     }
 
+    // Issue a short-lived signed JWT dedicated to completing Step 2 (/employee-form)
+    const registrationToken = signJwt(
+      {
+        sub: user.id,
+        email: user.email,
+        name: user.fullName,
+        role: "EMPLOYEE",
+        purpose: "employee_registration",
+      },
+      REGISTRATION_JWT_TTL_SECONDS
+    );
+
     const response = NextResponse.json({
       success: true,
-      message: "Email verified and account saved!",
+      registrationToken,
+      tokenType: "Bearer",
+      expiresIn: REGISTRATION_JWT_TTL_SECONDS,
+      user: {
+        name: user.fullName,
+        email: user.email,
+        role: "EMPLOYEE",
+      },
+      message: "Email verified and registration JWT issued!",
     });
 
     response.cookies.set(OTP_COOKIE_NAME, "", {
@@ -68,6 +93,14 @@ export async function POST(request) {
       secure: process.env.NODE_ENV === "production",
       path: "/",
       maxAge: 0,
+    });
+
+    response.cookies.set(REGISTRATION_COOKIE_NAME, registrationToken, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: REGISTRATION_JWT_TTL_SECONDS,
     });
 
     return response;

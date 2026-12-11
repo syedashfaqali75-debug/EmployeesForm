@@ -81,3 +81,132 @@ export function firstError(errors) {
   }
   return "";
 }
+
+// Default HR organization timezone for server-side calendar date checks (India Standard Time)
+export const DEFAULT_ORG_TIMEZONE = "Asia/Kolkata";
+
+// Returns today's calendar date as "YYYY-MM-DD" in the given IANA timezone (or browser local timezone).
+export function getTodayDateString(timeZone, now = new Date()) {
+  try {
+    const resolvedTz =
+      timeZone ||
+      (typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "") ||
+      DEFAULT_ORG_TIMEZONE;
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: resolvedTz,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(now);
+    const year = parts.find((p) => p.type === "year")?.value;
+    const month = parts.find((p) => p.type === "month")?.value;
+    const day = parts.find((p) => p.type === "day")?.value;
+    if (year && month && day) return `${year}-${month}-${day}`;
+  } catch {
+    // Fallback to local calendar components
+  }
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+// Parses "YYYY-MM-DD" or "DD-MM-YYYY" strictly into normalized "YYYY-MM-DD" + UTC midnight epoch ms.
+// Rejects non-existent calendar dates like 2026-02-30.
+export function parseCalendarDate(raw) {
+  const value = typeof raw === "string" ? raw.trim() : "";
+  if (!value) return null;
+
+  let yearStr = "";
+  let monthStr = "";
+  let dayStr = "";
+
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const dmyMatch = /^(\d{2})-(\d{2})-(\d{4})$/.exec(value);
+
+  if (isoMatch) {
+    [, yearStr, monthStr, dayStr] = isoMatch;
+  } else if (dmyMatch) {
+    [, dayStr, monthStr, yearStr] = dmyMatch;
+  } else {
+    return null;
+  }
+
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  const day = Number(dayStr);
+
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+
+  const utcDate = new Date(Date.UTC(year, month - 1, day));
+  if (
+    utcDate.getUTCFullYear() !== year ||
+    utcDate.getUTCMonth() !== month - 1 ||
+    utcDate.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  const iso = `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  return { iso, epochDays: Math.floor(utcDate.getTime() / 86400000) };
+}
+
+// Validates leave start & end dates against today's calendar date and range rules.
+// Applies identically to Sick Leave, Casual Leave, Earned Leave, Comp-off, WFH, etc.
+export function validateLeaveDates(rawStartDate, rawEndDate, options = {}) {
+  const todayIso = options.todayIso || getTodayDateString(options.timeZone);
+  const todayParsed = parseCalendarDate(todayIso);
+
+  const startTrimmed = typeof rawStartDate === "string" ? rawStartDate.trim() : "";
+  const endTrimmed = typeof rawEndDate === "string" ? rawEndDate.trim() : "";
+
+  const errors = {};
+
+  if (!startTrimmed) {
+    errors.startDate = "Start date is required.";
+  }
+  if (!endTrimmed) {
+    errors.endDate = "End date is required.";
+  }
+  if (errors.startDate || errors.endDate) {
+    return { valid: false, error: firstError(errors), errors };
+  }
+
+  const start = parseCalendarDate(startTrimmed);
+  const end = parseCalendarDate(endTrimmed);
+
+  if (!start) {
+    errors.startDate = "Invalid start date format. Use YYYY-MM-DD.";
+  }
+  if (!end) {
+    errors.endDate = "Invalid end date format. Use YYYY-MM-DD.";
+  }
+  if (errors.startDate || errors.endDate) {
+    return { valid: false, error: firstError(errors), errors };
+  }
+
+  if (todayParsed && start.iso < todayParsed.iso) {
+    errors.startDate = `Start date (${start.iso}) cannot be in the past. Please select today (${todayParsed.iso}) or a future date.`;
+  }
+  if (todayParsed && end.iso < todayParsed.iso) {
+    errors.endDate = `End date (${end.iso}) cannot be in the past. Please select today (${todayParsed.iso}) or a future date.`;
+  }
+  if (errors.startDate || errors.endDate) {
+    return { valid: false, error: firstError(errors), errors };
+  }
+
+  if (end.epochDays < start.epochDays) {
+    errors.endDate = "End date cannot be earlier than start date.";
+    return { valid: false, error: errors.endDate, errors };
+  }
+
+  const days = end.epochDays - start.epochDays + 1;
+  return {
+    valid: true,
+    error: "",
+    errors: {},
+    startDate: start.iso,
+    endDate: end.iso,
+    days,
+  };
+}

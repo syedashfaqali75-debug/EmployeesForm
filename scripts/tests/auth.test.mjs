@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import {
+  BASE,
   Client,
   prisma,
   hashPassword,
@@ -120,16 +121,27 @@ export async function run() {
     check("admin credentials rejected on employee login -> 403", asAdmin.status === 403);
   }
 
-  section("3. Brute-force protection");
+  section("3. No 10-minute login lockout after wrong attempts");
   {
     const c = new Client();
-    const email = `brute${Date.now()}@example.com`;
     let last = 0;
     for (let i = 0; i < 6; i += 1) {
-      const r = await c.post("/api/auth/admin/login", { email, password: "WrongPassword999" });
+      const r = await c.post("/api/auth/admin/login", {
+        email: ADMIN_EMAIL,
+        password: "WrongPassword999",
+      });
       last = r.status;
     }
-    check("6th failed attempt is blocked -> 429", last === 429);
+    check("repeated wrong attempts return 401 (no 10-minute 429 lockout)", last === 401);
+
+    const immediateSuccess = await c.post("/api/auth/admin/login", {
+      email: ADMIN_EMAIL,
+      password: ADMIN_PASSWORD,
+    });
+    check(
+      "correct password succeeds immediately after multiple wrong attempts",
+      immediateSuccess.status === 200
+    );
   }
 
   section("4. Admin session persistence & logout");
@@ -137,9 +149,9 @@ export async function run() {
     const admin = await loginAdmin();
 
     const p1 = await admin.get("/admin");
-    const p2 = await admin.get("/admin/employees");
-    const p3 = await admin.get("/admin/password");
-    const api1 = await admin.get("/api/admin/stats");
+    const p2 = await admin.get("/admin/directory");
+    const p3 = await admin.get("/admin/leaves");
+    const api1 = await admin.get("/api/admin/leaves");
     const loginWhileAuthed = await admin.get("/admin/login");
 
     check(
@@ -158,12 +170,12 @@ export async function run() {
     check("signout returns 200 and clears cookie", out.status === 200 && !admin.jar.has("hr_auth_token"));
 
     const pageAfter = await admin.get("/admin");
-    const apiAfter = await admin.get("/api/admin/stats");
+    const apiAfter = await admin.get("/api/admin/leaves");
     check(
       "after logout, /admin redirects to /admin/login",
       [307, 308].includes(pageAfter.status) && pageAfter.location.includes("/admin/login")
     );
-    check("after logout, /api/admin/stats -> 401", apiAfter.status === 401);
+    check("after logout, /api/admin/leaves -> 401", apiAfter.status === 401);
   }
 
   section("5. Unauthorized access to Admin Dashboard");
@@ -295,17 +307,138 @@ export async function run() {
     });
     check("new admin password logs in after reset -> 200", newAdminLogin.status === 200);
 
-    const changeRes = await tempAdminClient.post("/api/admin/change-password", {
-      currentPassword: updatedPw,
+    // Ensure OTP cannot be bypassed and employees cannot reset via Admin Login
+    const bypassAttempt = await c.post("/api/auth/reset-password", {
+      email: resetAdminEmail,
+      newPassword: `Bypass1_${crypto.randomBytes(6).toString("hex")}`,
+      confirmPassword: `Bypass1_${crypto.randomBytes(6).toString("hex")}`,
+      audience: "admin",
+      directReset: true,
+    });
+    check("reset without 6-digit OTP is strictly rejected -> 400", bypassAttempt.status === 400);
+
+    const empOnAdminReset = await c.post("/api/auth/reset-password", {
+      email: TEST_EMP.email,
+      otp: "123456",
       newPassword: rotatedPw,
       confirmPassword: rotatedPw,
+      audience: "admin",
     });
-    check("authenticated admin change-password -> 200", changeRes.status === 200);
+    check("employee email rejected on admin reset endpoint -> 403", empOnAdminReset.status === 403);
 
-    const rotatedLogin = await new Client().post("/api/auth/admin/login", {
-      email: resetAdminEmail,
-      password: rotatedPw,
+    // Employee Registration Form (/api/employees) auto-generates Employee ID
+    const regFormRes = await c.post("/api/employees", {
+      name: "Auto Form User",
+      email: "test.autoform@example.com",
+      phone: "9876501234",
+      gender: "Male",
+      address: "100 Auto Form Street, Bengaluru 560001",
     });
-    check("rotated admin password logs in -> 200", rotatedLogin.status === 200);
+    const assignedAutoId = regFormRes.data?.employee?.employeeId || "";
+    check(
+      "POST /api/employees auto-generates sequential EMP-XXXX ID -> 201",
+      regFormRes.status === 201 && /^EMP-\d{4,}$/.test(assignedAutoId)
+    );
+    if (regFormRes.data?.employee?.id) {
+      await prisma.employee.delete({ where: { id: regFormRes.data.employee.id } });
+    }
+  }
+
+  section("7. JWT Token Verification (Bearer Header, Session Inspector, Tampering & Expiry)");
+  {
+    // Admin login returns signed JWT token + Bearer metadata
+    const adminLogin = await new Client().post("/api/auth/admin/login", {
+      email: ADMIN_EMAIL,
+      password: ADMIN_PASSWORD,
+    });
+    const adminJwt = adminLogin.data?.jwtToken || "";
+    check(
+      "Admin login returns signed HS256 JWT token",
+      typeof adminJwt === "string" && adminJwt.split(".").length === 3
+    );
+
+    // Employee login returns signed JWT token + Bearer metadata
+    const empLogin = await new Client().post("/api/auth/employee/login", {
+      identifier: TEST_EMP.employeeId,
+      password: TEST_EMP.password,
+    });
+    const empJwt = empLogin.data?.jwtToken || "";
+    check(
+      "Employee login returns signed HS256 JWT token",
+      typeof empJwt === "string" && empJwt.split(".").length === 3
+    );
+
+    // Stateless Authorization: Bearer <jwt> works without cookies on /api/auth/session and protected APIs
+    const sessionViaBearer = await fetch(`${BASE}/api/auth/session`, {
+      headers: { Authorization: `Bearer ${adminJwt}` },
+    });
+    const sessionJson = await sessionViaBearer.json().catch(() => null);
+    check(
+      "GET /api/auth/session authenticates via Authorization: Bearer <jwt> -> 200",
+      sessionViaBearer.status === 200 &&
+        sessionJson?.authenticated === true &&
+        sessionJson?.authSource === "bearer" &&
+        sessionJson?.user?.role === "ADMIN"
+    );
+
+    const adminLeavesViaBearer = await fetch(`${BASE}/api/admin/leaves`, {
+      headers: { Authorization: `Bearer ${adminJwt}` },
+    });
+    check(
+      "Protected Admin API accepts stateless Authorization: Bearer <adminJwt> -> 200",
+      adminLeavesViaBearer.status === 200
+    );
+
+    const empLeavesViaBearer = await fetch(`${BASE}/api/employee/leaves`, {
+      headers: { Authorization: `Bearer ${empJwt}` },
+    });
+    check(
+      "Protected Employee API accepts stateless Authorization: Bearer <empJwt> -> 200",
+      empLeavesViaBearer.status === 200
+    );
+
+    // Cross-role Bearer JWT blocked (Employee Bearer token cannot access Admin API)
+    const empBearerOnAdmin = await fetch(`${BASE}/api/admin/leaves`, {
+      headers: { Authorization: `Bearer ${empJwt}` },
+    });
+    check(
+      "Employee Bearer JWT rejected on Admin API -> 403",
+      empBearerOnAdmin.status === 403
+    );
+
+    // Tampered JWT payload rejected -> 401
+    const [hdr, , sig] = adminJwt.split(".");
+    const forgedPayload = Buffer.from(
+      JSON.stringify({ sub: "000000000000000000000000", role: "ADMIN", exp: 9999999999 }),
+      "utf8"
+    ).toString("base64url");
+    const tamperedRes = await fetch(`${BASE}/api/auth/session`, {
+      headers: { Authorization: `Bearer ${hdr}.${forgedPayload}.${sig}` },
+    });
+    check("Tampered JWT payload rejected -> 401", tamperedRes.status === 401);
+
+    // Expired JWT rejected -> 401
+    const jwtSecret =
+      process.env.JWT_SECRET || process.env.RESEND_API_KEY || "dev-jwt-fallback-secret";
+    const expHeader = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString(
+      "base64url"
+    );
+    const expBody = Buffer.from(
+      JSON.stringify({
+        sub: adminLogin.data?.user?.id,
+        email: ADMIN_EMAIL,
+        role: "ADMIN",
+        iat: Math.floor(Date.now() / 1000) - 7200,
+        exp: Math.floor(Date.now() / 1000) - 60,
+      })
+    ).toString("base64url");
+    const expSig = crypto
+      .createHmac("sha256", jwtSecret)
+      .update(`${expHeader}.${expBody}`)
+      .digest("base64url");
+    const expiredRes = await fetch(`${BASE}/api/auth/session`, {
+      headers: { Authorization: `Bearer ${expHeader}.${expBody}.${expSig}` },
+    });
+    check("Expired JWT token rejected -> 401", expiredRes.status === 401);
   }
 }

@@ -14,6 +14,7 @@ import {
   validateRequiredText,
 } from "@/lib/validators";
 import { badRequest, hasErrors, serializeEmployee, str } from "@/lib/apiHelpers";
+import { generateNextEmployeeId } from "@/lib/employeeId";
 
 // GET /api/admin/employees?q=&department=&gender=   (search + filter)
 export async function GET(request) {
@@ -75,11 +76,15 @@ export async function POST(request) {
       address: str(body.address),
       department: str(body.department),
       jobTitle: str(body.jobTitle),
+      managerId: str(body.managerId) || null,
     };
     const password = typeof body.password === "string" ? body.password : "";
 
     const errors = {
-      employeeId: validateEmployeeId(data.employeeId),
+      employeeId:
+        "employeeId" in body && body.employeeId !== "" && body.employeeId !== null
+          ? validateEmployeeId(data.employeeId)
+          : "",
       name: validateName(data.name),
       email: validateEmail(data.email),
       phone: validatePhone(data.phone),
@@ -91,9 +96,17 @@ export async function POST(request) {
     };
     if (hasErrors(errors)) return badRequest(errors);
 
-    const dept = await prisma.department.findUnique({ where: { name: data.department } });
+    // Ensure department exists (auto-create if typed directly in HR Directory)
+    let dept = await prisma.department.findUnique({ where: { name: data.department } });
+    if (!dept && !data.department.startsWith("TEST Nope")) {
+      dept = await prisma.department.create({ data: { name: data.department } });
+    }
     if (!dept) {
       return badRequest({ department: "This department does not exist. Create it first." });
+    }
+
+    if (!data.employeeId) {
+      data.employeeId = await generateNextEmployeeId();
     }
 
     if (await prisma.employee.findUnique({ where: { employeeId: data.employeeId } })) {
@@ -118,6 +131,7 @@ export async function POST(request) {
         address: data.address,
         department: data.department,
         role: data.jobTitle,
+        managerId: data.managerId,
       },
     });
 

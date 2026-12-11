@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { authenticateRequest } from "@/lib/auth";
+import { DEFAULT_ORG_TIMEZONE, validateLeaveDates } from "@/lib/validators";
 
 const BASE_BALANCES = {
   "Casual Leave": 12,
@@ -16,6 +17,21 @@ const HOLIDAYS = [
   { date: "2027-01-26", name: "Republic Day", type: "National Holiday" },
   { date: "2027-03-04", name: "Holi", type: "Optional Holiday" },
 ];
+
+function resolveRequestTimeZone(request, body) {
+  const raw =
+    (typeof body?.timeZone === "string" ? body.timeZone.trim() : "") ||
+    (request.headers.get("x-timezone") || "").trim() ||
+    (request.headers.get("x-vercel-ip-timezone") || "").trim() ||
+    process.env.ORG_TIMEZONE ||
+    DEFAULT_ORG_TIMEZONE;
+  try {
+    Intl.DateTimeFormat("en-CA", { timeZone: raw });
+    return raw;
+  } catch {
+    return DEFAULT_ORG_TIMEZONE;
+  }
+}
 
 export async function GET(request) {
   try {
@@ -59,28 +75,22 @@ export async function POST(request) {
     if (!auth.authenticated) return auth.response;
 
     const { email } = auth.payload;
-    const body = await request.json();
+    const body = (await request.json().catch(() => null)) || {};
 
     const leaveType = typeof body?.leaveType === "string" ? body.leaveType.trim() : "";
-    const startDate = typeof body?.startDate === "string" ? body.startDate.trim() : "";
-    const endDate = typeof body?.endDate === "string" ? body.endDate.trim() : "";
+    const rawStartDate = typeof body?.startDate === "string" ? body.startDate.trim() : "";
+    const rawEndDate = typeof body?.endDate === "string" ? body.endDate.trim() : "";
     const reason = typeof body?.reason === "string" ? body.reason.trim() : "";
 
     if (!leaveType || !(leaveType in BASE_BALANCES)) {
       return NextResponse.json({ error: "Please select a valid leave type." }, { status: 400 });
     }
-    if (!startDate || !endDate) {
-      return NextResponse.json({ error: "Start date and end date are required." }, { status: 400 });
-    }
 
-    const start = new Date(startDate);
-    const end = new Date(endDate);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
-      return NextResponse.json({ error: "Invalid date format." }, { status: 400 });
-    }
-    if (end < start) {
+    const timeZone = resolveRequestTimeZone(request, body);
+    const dateCheck = validateLeaveDates(rawStartDate, rawEndDate, { timeZone });
+    if (!dateCheck.valid) {
       return NextResponse.json(
-        { error: "End date cannot be earlier than start date." },
+        { error: dateCheck.error, errors: dateCheck.errors },
         { status: 400 }
       );
     }
@@ -92,7 +102,7 @@ export async function POST(request) {
       );
     }
 
-    const days = Math.floor((end - start) / (1000 * 60 * 60 * 24)) + 1;
+    const { startDate, endDate, days } = dateCheck;
 
     const created = await prisma.leaveRequest.create({
       data: {

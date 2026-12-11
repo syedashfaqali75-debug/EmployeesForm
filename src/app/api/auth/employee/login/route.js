@@ -4,7 +4,6 @@ import { verifyPassword } from "@/lib/password";
 import { getUserRole, ROLES } from "@/lib/roles";
 import { validateEmail, validateEmployeeId } from "@/lib/validators";
 import { buildLoginResponse } from "@/lib/loginResponse";
-import { checkLoginAllowed, recordLoginFailure, clearLoginFailures } from "@/lib/rateLimit";
 import { findUserByEmail } from "@/lib/userLookup";
 
 // Employees can sign in with their email OR their Employee ID (case-insensitive).
@@ -46,18 +45,8 @@ export async function POST(request) {
     if (idError) return NextResponse.json({ error: idError }, { status: 400 });
     if (!password) return NextResponse.json({ error: "Password is required." }, { status: 400 });
 
-    const limitKey = `employee:${identifier.toLowerCase()}`;
-    const limit = checkLoginAllowed(limitKey);
-    if (!limit.allowed) {
-      return NextResponse.json(
-        { error: `Too many failed attempts. Try again in ${limit.retryInMinutes} minute(s).` },
-        { status: 429 }
-      );
-    }
-
     const user = await findUserByIdentifier(identifier);
     if (!user || !verifyPassword(password, user.passwordHash)) {
-      recordLoginFailure(limitKey);
       return NextResponse.json(
         { error: "Invalid Employee ID/email or password." },
         { status: 401 }
@@ -71,7 +60,6 @@ export async function POST(request) {
       );
     }
 
-    clearLoginFailures(limitKey);
     return buildLoginResponse(user, "/employee");
   } catch (error) {
     console.error("Employee login error:", error instanceof Error ? error.message : "Unknown error");

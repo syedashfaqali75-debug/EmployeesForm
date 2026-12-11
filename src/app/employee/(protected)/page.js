@@ -1,21 +1,90 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import PageHeader from "@/components/PageHeader";
 
-export default function EmployeeOverviewPage() {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+const MODULES = [
+  {
+    number: "01",
+    href: "/employee/leaves",
+    title: "Leave Management",
+    capabilities: "Apply Leave, Leave Balance, Leave Status",
+    accent: "from-indigo-600 to-violet-600",
+  },
+  {
+    number: "02",
+    href: "/employee/attendance",
+    title: "Attendance Management",
+    capabilities: "Check-In, Check-Out, View Attendance",
+    accent: "from-emerald-600 to-teal-600",
+  },
+  {
+    number: "03",
+    href: "/employee/payroll",
+    title: "Payroll Management",
+    capabilities: "View Salary Slip, Payslip, Tax Details",
+    accent: "from-sky-600 to-indigo-600",
+  },
+  {
+    number: "04",
+    href: "/employee/travel-expense",
+    title: "Travel & Expense",
+    capabilities: "Submit Travel Request, Upload Bills",
+    accent: "from-amber-500 to-orange-600",
+  },
+  {
+    number: "05",
+    href: "/employee/performance",
+    title: "Performance Management",
+    capabilities: "View Goals, Self-Appraisal",
+    accent: "from-violet-600 to-purple-600",
+  },
+  {
+    number: "06",
+    href: "/employee/learning",
+    title: "Learning & Development",
+    capabilities: "Enroll Courses, Track Progress",
+    accent: "from-cyan-600 to-blue-600",
+  },
+  {
+    number: "07",
+    href: "/employee/engagement",
+    title: "Engagement & Recognition",
+    capabilities: "Give Recognition, View Reward",
+    accent: "from-pink-600 to-rose-600",
+  },
+  {
+    number: "08",
+    href: "/employee/directory",
+    title: "Employee Directory",
+    capabilities: "View Employees, Contact Details",
+    accent: "from-teal-600 to-emerald-600",
+  },
+  {
+    number: "09",
+    href: "/employee/service-desk",
+    title: "Service Desk",
+    capabilities: "Raise Tickets, Track Complaints",
+    accent: "from-slate-700 to-indigo-700",
+  },
+];
+
+export default function EmployeePortalModulesPage() {
+  const [empId, setEmpId] = useState("");
 
   useEffect(() => {
     let active = true;
     async function load() {
-      const res = await fetch("/api/employee/me", { cache: "no-store" });
-      const json = await res.json().catch(() => null);
-      if (!active) return;
-      if (res.ok) setData(json);
-      setLoading(false);
+      try {
+        const res = await fetch("/api/employee/me", { cache: "no-store" });
+        const json = await res.json().catch(() => null);
+        if (active && res.ok && json?.employee?.employeeId) {
+          setEmpId(json.employee.employeeId);
+        }
+      } catch {
+        // optional badge only
+      }
     }
     load();
     return () => {
@@ -23,106 +92,45 @@ export default function EmployeeOverviewPage() {
     };
   }, []);
 
-  const emp = data?.employee;
-
   return (
     <div className="space-y-6">
       <PageHeader
-        title="My Dashboard"
-        subtitle="Your personal profile summary, attendance status, and leave tracking."
+        title="Employee Portal Modules"
+        subtitle="Select a module below to manage leave, attendance, payroll, travel & expenses, performance, learning, recognition, directory, or service desk tickets."
+        action={
+          empId ? (
+            <span className="inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-3.5 py-1.5 font-mono text-xs font-bold text-indigo-700 dark:border-indigo-900/70 dark:bg-indigo-950/60 dark:text-indigo-300">
+              ID: {empId}
+            </span>
+          ) : null
+        }
       />
 
-      {/* Summary Cards */}
-      <section className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <div className="rounded-3xl border border-slate-200/85 bg-white/90 p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/80">
-          <p className="text-xs font-medium text-slate-500">Employee ID</p>
-          <p className="mt-1 font-mono text-xl font-bold text-indigo-600 dark:text-indigo-400">
-            {loading ? "—" : emp?.employeeId || "Not Linked"}
-          </p>
-        </div>
-        <div className="rounded-3xl border border-slate-200/85 bg-white/90 p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/80">
-          <p className="text-xs font-medium text-slate-500">Today&apos;s Attendance</p>
-          <p className="mt-1 text-xl font-bold text-emerald-600 dark:text-emerald-400">
-            {loading ? "—" : data?.todayAttendance?.status || "Not Punched"}
-          </p>
-        </div>
-        <div className="rounded-3xl border border-slate-200/85 bg-white/90 p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/80">
-          <p className="text-xs font-medium text-slate-500">Pending Leaves</p>
-          <p className="mt-1 text-xl font-bold text-amber-600 dark:text-amber-400">
-            {loading ? "—" : data?.leaveCounts?.Pending ?? 0}
-          </p>
-        </div>
-        <div className="rounded-3xl border border-slate-200/85 bg-white/90 p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/80">
-          <p className="text-xs font-medium text-slate-500">Approved Leaves</p>
-          <p className="mt-1 text-xl font-bold text-indigo-600 dark:text-indigo-400">
-            {loading ? "—" : data?.leaveCounts?.Approved ?? 0}
-          </p>
-        </div>
-      </section>
-
-      {/* Profile Summary */}
-      <section className="rounded-3xl border border-slate-200/85 bg-white/90 p-6 shadow-xl shadow-slate-900/5 dark:border-slate-800 dark:bg-slate-900/80">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
-              Personal Profile
-            </h2>
-            <p className="text-xs text-slate-500">
-              Account Status: {data?.user?.accountStatus || "Active"}
-            </p>
-          </div>
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {MODULES.map((m) => (
           <Link
-            href="/employee/profile"
-            className="text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+            key={m.href}
+            href={m.href}
+            className="group flex flex-col justify-between rounded-3xl border border-slate-200/85 bg-white/90 p-5 shadow-lg shadow-slate-900/5 transition-all hover:-translate-y-0.5 hover:border-indigo-400 dark:border-slate-800 dark:bg-slate-900/80"
           >
-            Edit Contact Info &rarr;
-          </Link>
-        </div>
-
-        {!emp ? (
-          <div className="rounded-2xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500 dark:border-slate-800">
-            No employee profile record linked to {data?.user?.email}.{" "}
-            <Link href="/employee-form" className="font-semibold text-indigo-600">
-              Complete Registration
-            </Link>
-          </div>
-        ) : (
-          <dl className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
-            <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-950/50">
-              <dt className="text-slate-500">Full Name</dt>
-              <dd className="mt-0.5 font-semibold text-slate-900 dark:text-white">{emp.name}</dd>
+            <div>
+              <div className="flex items-center justify-between">
+                <span
+                  className={`inline-flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br ${m.accent} font-mono text-xs font-bold text-white shadow-sm`}
+                >
+                  {m.number}
+                </span>
+                <span className="text-xs font-semibold text-indigo-600 transition-transform group-hover:translate-x-0.5 dark:text-indigo-400">
+                  Open &rarr;
+                </span>
+              </div>
+              <h2 className="mt-4 text-base font-bold text-slate-900 dark:text-white">
+                {m.title}
+              </h2>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                {m.capabilities}
+              </p>
             </div>
-            <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-950/50">
-              <dt className="text-slate-500">Department &amp; Role</dt>
-              <dd className="mt-0.5 font-semibold text-slate-900 dark:text-white">
-                {emp.department} &middot; {emp.jobTitle}
-              </dd>
-            </div>
-            <div className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-950/50">
-              <dt className="text-slate-500">Email &amp; Phone</dt>
-              <dd className="mt-0.5 font-semibold text-slate-900 dark:text-white">
-                {emp.email} &middot; {emp.phone}
-              </dd>
-            </div>
-          </dl>
-        )}
-      </section>
-
-      {/* Quick Links */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-4">
-        {[
-          { href: "/employee/profile", title: "My Profile", desc: "View & update phone or address" },
-          { href: "/employee/attendance", title: "My Attendance", desc: "Punch in/out & view history" },
-          { href: "/employee/leaves", title: "Apply Leave", desc: "Submit leave & check status" },
-          { href: "/employee/password", title: "Change Password", desc: "Update your account password" },
-        ].map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            className="rounded-2xl border border-slate-200/85 bg-white/90 p-4 shadow-xs transition-all hover:-translate-y-0.5 hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-900/80"
-          >
-            <p className="text-sm font-bold text-slate-900 dark:text-white">{item.title}</p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{item.desc}</p>
           </Link>
         ))}
       </section>

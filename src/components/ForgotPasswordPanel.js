@@ -15,16 +15,20 @@ async function parseJsonSafe(response) {
   }
 }
 
-// Forgot-password flow used on the Admin and Employee login pages.
-// Step 1: enter email -> server emails a 6-digit single-use code (valid 10 min)
-// Step 2: enter code + new password -> server checks code and saves the new hash
-export default function ForgotPasswordPanel({ audience, onBack, onDone }) {
+// Secure OTP-verified Forgot Password flow:
+// 1. Pre-fills the same email typed on the login form and sends a 6-digit single-use OTP
+//    to that email inbox (only if the email belongs to the matching portal role).
+// 2. Requires the 6-digit OTP + New Password + Confirm Password to update the password,
+//    so an employee (or anyone without inbox access) can never reset the admin password.
+export default function ForgotPasswordPanel({ initialEmail = "", audience, onBack, onDone }) {
   const toast = useToast();
-  const [step, setStep] = useState("request");
-  const [email, setEmail] = useState("");
+  const [step, setStep] = useState("request"); // "request" | "reset"
+  const [email, setEmail] = useState(() =>
+    typeof initialEmail === "string" && initialEmail.includes("@") ? initialEmail.trim() : ""
+  );
   const [otp, setOtp] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -36,29 +40,35 @@ export default function ForgotPasswordPanel({ audience, onBack, onDone }) {
     return () => clearTimeout(t);
   }, [cooldown]);
 
-  async function requestOtp(e) {
+  async function handleSendOtp(e) {
     if (e) e.preventDefault();
     setError("");
-    const emailError = validateEmail(email);
+
+    const cleanEmail = email.replace(/[\u200B-\u200D\uFEFF]/g, "").trim().toLowerCase();
+    const emailError = validateEmail(cleanEmail);
     if (emailError) {
       setError(emailError);
       return;
     }
+
     setBusy(true);
     try {
       const res = await fetch("/api/auth/forgot-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim().toLowerCase(), audience }),
+        body: JSON.stringify({ email: cleanEmail, audience }),
       });
       const data = await parseJsonSafe(res);
       if (!res.ok) {
-        setError(data?.error || "Could not send reset code.");
+        const msg = data?.error || "Could not send verification OTP.";
+        setError(msg);
+        toast.error("OTP Failed", msg);
         return;
       }
+      setEmail(cleanEmail);
       setStep("reset");
       setCooldown(30);
-      toast.success("Code Sent", data?.message || "Reset code sent to your email.");
+      toast.success("OTP Sent", data?.message || `6-digit OTP sent to ${cleanEmail}.`);
     } catch {
       setError("Network error. Please try again.");
     } finally {
@@ -66,36 +76,49 @@ export default function ForgotPasswordPanel({ audience, onBack, onDone }) {
     }
   }
 
-  async function resetPassword(e) {
+  async function handleVerifyAndReset(e) {
     e.preventDefault();
     setError("");
+
+    const cleanEmail = email.replace(/[\u200B-\u200D\uFEFF]/g, "").trim().toLowerCase();
     if (!/^\d{6}$/.test(otp.trim())) {
-      setError("Enter the 6-digit code from your email.");
+      setError("Enter the 6-digit OTP code sent to your email.");
       return;
     }
+
     const pwError = validatePassword(newPassword);
     if (pwError) {
       setError(pwError);
       return;
     }
-    if (newPassword !== confirm) {
+
+    if (newPassword !== confirmPassword) {
       setError("Passwords do not match.");
       return;
     }
+
     setBusy(true);
     try {
       const res = await fetch("/api/auth/reset-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim().toLowerCase(), otp: otp.trim(), newPassword }),
+        body: JSON.stringify({
+          email: cleanEmail,
+          otp: otp.trim(),
+          newPassword,
+          confirmPassword,
+          audience,
+        }),
       });
       const data = await parseJsonSafe(res);
       if (!res.ok) {
-        setError(data?.error || "Could not reset password.");
+        const msg = data?.error || "Could not verify OTP.";
+        setError(msg);
+        toast.error("Reset Failed", msg);
         return;
       }
-      toast.success("Password Updated", "Sign in with your new password.");
-      onDone();
+      toast.success("Password Updated", "OTP verified! Sign in with your new password.");
+      onDone(cleanEmail);
     } catch {
       setError("Network error. Please try again.");
     } finally {
@@ -106,12 +129,12 @@ export default function ForgotPasswordPanel({ audience, onBack, onDone }) {
   return (
     <div>
       <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
-        {step === "request" ? "Forgot password" : "Set a new password"}
+        {step === "request" ? "Forgot Password" : "Verify OTP & Reset Password"}
       </h2>
       <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
         {step === "request"
-          ? "Enter your registered email and we will send a 6-digit code."
-          : `Enter the code sent to ${email} and choose a new password.`}
+          ? `Send a 6-digit OTP to your registered ${audience === "admin" ? "admin" : "employee"} email.`
+          : `Enter the 6-digit OTP sent to ${email}, then re-enter and confirm your new password.`}
       </p>
 
       {error && (
@@ -124,47 +147,75 @@ export default function ForgotPasswordPanel({ audience, onBack, onDone }) {
       )}
 
       {step === "request" ? (
-        <form onSubmit={requestOtp} noValidate className="mt-5 space-y-4">
+        <form onSubmit={handleSendOtp} noValidate className="mt-5 space-y-4">
           <div>
-            <label htmlFor="fp-email" className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-200">
-              Registered Email
+            <label
+              htmlFor="fp-email"
+              className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-200"
+            >
+              Registered Email <span className="text-rose-500">*</span>
             </label>
             <input
               id="fp-email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@company.com"
+              placeholder={audience === "admin" ? "syedashfaqali75@gmail.com" : "you@company.com"}
               className={inputCls}
             />
           </div>
+
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 disabled:opacity-60"
+            className="w-full rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-60"
           >
-            {busy ? "Sending..." : "Send Reset Code"}
+            {busy ? "Sending 6-Digit OTP..." : "Send Verification OTP"}
           </button>
         </form>
       ) : (
-        <form onSubmit={resetPassword} noValidate className="mt-5 space-y-4">
+        <form onSubmit={handleVerifyAndReset} noValidate className="mt-5 space-y-4">
           <div>
-            <label htmlFor="fp-otp" className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-200">
-              6-Digit Code
+            <label
+              htmlFor="fp-email-readonly"
+              className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-200"
+            >
+              Registered Email
+            </label>
+            <input
+              id="fp-email-readonly"
+              type="email"
+              value={email}
+              readOnly
+              className={`${inputCls} opacity-75`}
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="fp-otp"
+              className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-200"
+            >
+              6-Digit Email OTP <span className="text-rose-500">*</span>
             </label>
             <input
               id="fp-otp"
               type="text"
               inputMode="numeric"
               maxLength={6}
+              placeholder="Enter 6-digit OTP"
               value={otp}
               onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
               className={`${inputCls} text-center font-mono text-lg font-bold tracking-widest`}
             />
           </div>
+
           <div>
-            <label htmlFor="fp-new" className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-200">
-              New Password
+            <label
+              htmlFor="fp-new"
+              className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-200"
+            >
+              New Password <span className="text-rose-500">*</span>
             </label>
             <div className="relative">
               <input
@@ -184,33 +235,53 @@ export default function ForgotPasswordPanel({ audience, onBack, onDone }) {
               </button>
             </div>
           </div>
+
           <div>
-            <label htmlFor="fp-confirm" className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-200">
-              Confirm New Password
+            <label
+              htmlFor="fp-confirm"
+              className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-200"
+            >
+              Confirm Password <span className="text-rose-500">*</span>
             </label>
             <input
               id="fp-confirm"
               type={showPassword ? "text" : "password"}
-              value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Re-enter your new password"
               className={inputCls}
             />
           </div>
+
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 disabled:opacity-60"
+            className="w-full rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-60"
           >
-            {busy ? "Updating..." : "Reset Password"}
+            {busy ? "Verifying OTP..." : "Verify OTP & Update Password"}
           </button>
-          <button
-            type="button"
-            onClick={requestOtp}
-            disabled={busy || cooldown > 0}
-            className="w-full text-center text-xs font-semibold text-indigo-600 disabled:text-slate-400 dark:text-indigo-400"
-          >
-            {cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
-          </button>
+
+          <div className="flex items-center justify-between text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setStep("request");
+                setOtp("");
+                setError("");
+              }}
+              className="font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400"
+            >
+              Change email
+            </button>
+            <button
+              type="button"
+              onClick={handleSendOtp}
+              disabled={busy || cooldown > 0}
+              className="font-semibold text-indigo-600 disabled:text-slate-400 dark:text-indigo-400"
+            >
+              {cooldown > 0 ? `Resend OTP in ${cooldown}s` : "Resend OTP"}
+            </button>
+          </div>
         </form>
       )}
 
