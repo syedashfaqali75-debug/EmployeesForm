@@ -14,6 +14,11 @@ import {
   validateRequiredText,
 } from "@/lib/validators";
 import { badRequest, hasErrors, serializeEmployee, str } from "@/lib/apiHelpers";
+import {
+  APPROVAL_STATUS,
+  resolveApprovalStatus,
+  syncMongoApprovalStatus,
+} from "@/lib/approval";
 import { generateNextEmployeeId } from "@/lib/employeeId";
 
 // GET /api/admin/employees?q=&department=&gender=   (search + filter)
@@ -26,6 +31,7 @@ export async function GET(request) {
     const q = str(searchParams.get("q"));
     const department = str(searchParams.get("department"));
     const gender = str(searchParams.get("gender"));
+    const statusFilter = str(searchParams.get("approvalStatus"));
 
     const where = {};
     if (department) where.department = department;
@@ -41,18 +47,34 @@ export async function GET(request) {
 
     const employees = await prisma.employee.findMany({
       where,
-      orderBy: { employeeId: "asc" },
+      orderBy: { createdAt: "desc" },
       take: 500,
     });
 
     const users = await prisma.user.findMany({
-      where: { email: { in: employees.map((e) => e.email.toLowerCase()) } },
-      select: { email: true },
+      where: { role: { not: ROLES.ADMIN } },
+      select: { email: true, role: true, verified: true },
     });
-    const loginEmails = new Set(users.map((u) => u.email));
+    const userByEmail = new Map(users.map((u) => [u.email.trim().toLowerCase(), u]));
+
+    let serialized = employees.map((e) => {
+      const matchedUser = userByEmail.get(e.email.trim().toLowerCase()) || null;
+      return serializeEmployee(
+        e,
+        Boolean(matchedUser),
+        resolveApprovalStatus(matchedUser)
+      );
+    });
+
+    if (statusFilter) {
+      const normalizedFilter = statusFilter.toLowerCase();
+      serialized = serialized.filter(
+        (e) => (e.approvalStatus || "Approved").toLowerCase() === normalizedFilter
+      );
+    }
 
     return NextResponse.json({
-      employees: employees.map((e) => serializeEmployee(e, loginEmails.has(e.email.toLowerCase()))),
+      employees: serialized,
     });
   } catch (error) {
     console.error("Admin employees GET error:", error);
@@ -139,7 +161,13 @@ export async function POST(request) {
     if (existingUser) {
       await prisma.user.update({
         where: { id: existingUser.id },
-        data: { passwordHash, role: ROLES.EMPLOYEE, employeeId: data.employeeId, fullName: data.name },
+        data: {
+          passwordHash,
+          verified: true,
+          role: ROLES.EMPLOYEE,
+          employeeId: data.employeeId,
+          fullName: data.name,
+        },
       });
     } else {
       await prisma.user.create({
@@ -154,8 +182,14 @@ export async function POST(request) {
       });
     }
 
+    await syncMongoApprovalStatus(data.email, APPROVAL_STATUS.APPROVED);
+
     return NextResponse.json(
-      { success: true, message: `${data.name} added.`, employee: serializeEmployee(employee, true) },
+      {
+        success: true,
+        message: `${data.name} added.`,
+        employee: serializeEmployee(employee, true, APPROVAL_STATUS.APPROVED),
+      },
       { status: 201 }
     );
   } catch (error) {

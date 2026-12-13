@@ -4,6 +4,11 @@ import { verifyPassword } from "@/lib/password";
 import { getUserRole, ROLES } from "@/lib/roles";
 import { validateEmail, validateEmployeeId } from "@/lib/validators";
 import { buildLoginResponse } from "@/lib/loginResponse";
+import {
+  APPROVAL_STATUS,
+  getApprovalBlockMessage,
+  resolveApprovalStatus,
+} from "@/lib/approval";
 import { findUserByEmail } from "@/lib/userLookup";
 
 // Employees can sign in with their email OR their Employee ID (case-insensitive).
@@ -56,6 +61,17 @@ export async function POST(request) {
     if (getUserRole(user) !== ROLES.EMPLOYEE) {
       return NextResponse.json(
         { error: "Administrators must use the Admin Login." },
+        { status: 403 }
+      );
+    }
+
+    const approvalStatus = resolveApprovalStatus(user);
+    if (approvalStatus !== APPROVAL_STATUS.APPROVED) {
+      return NextResponse.json(
+        {
+          error: getApprovalBlockMessage(approvalStatus),
+          approvalStatus,
+        },
         { status: 403 }
       );
     }

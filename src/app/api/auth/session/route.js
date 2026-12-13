@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { authenticateRequest } from "@/lib/auth";
 import prisma from "@/lib/prisma";
-import { getUserRole } from "@/lib/roles";
+import {
+  APPROVAL_STATUS,
+  getApprovalBlockMessage,
+  resolveApprovalStatus,
+} from "@/lib/approval";
+import { ROLES, getUserRole } from "@/lib/roles";
 
 // GET /api/auth/session -> verifies the caller's JWT (from httpOnly cookie OR
 // `Authorization: Bearer <jwt>`) and returns live session metadata & expiry.
@@ -24,6 +29,14 @@ export async function GET(request) {
   }
 
   const role = getUserRole(user);
+  const approvalStatus = resolveApprovalStatus(user);
+  if (role === ROLES.EMPLOYEE && approvalStatus !== APPROVAL_STATUS.APPROVED) {
+    return NextResponse.json(
+      { error: getApprovalBlockMessage(approvalStatus), approvalStatus },
+      { status: 403 }
+    );
+  }
+
   return NextResponse.json({
     authenticated: true,
     authSource: auth.source,
@@ -36,6 +49,7 @@ export async function GET(request) {
       email: user.email,
       employeeId: user.employeeId || null,
       role,
+      approvalStatus,
       accountStatus: user.verified ? "Active" : "Pending",
     },
   });

@@ -7,15 +7,41 @@ export const GENDERS = ["Male", "Female", "Non-binary", "Prefer not to say"];
 
 export function validateEmail(raw) {
   const value = typeof raw === "string" ? raw.trim() : "";
-  if (!value) return "Email address is required.";
+  if (!value) return "Email address is missing. Please enter an email address.";
   if (/\s/.test(value)) return "Email address cannot contain spaces.";
-  if (!value.includes("@")) return "Email is missing '@' (e.g. name@company.com).";
+  if (!value.includes("@")) return "Email is missing '@' (e.g. your.name@gmail.com).";
   const parts = value.split("@");
-  if (parts.length !== 2 || !parts[0]) return "Email must have a username before '@'.";
-  if (!parts[1] || !parts[1].includes(".")) return "Email domain is incomplete (e.g. company.com).";
-  const segments = parts[1].split(".");
-  if (segments.some((s) => s.length === 0)) return "Email domain is incomplete (e.g. company.com).";
-  if (segments[segments.length - 1].length < 2) return "Email extension is too short (e.g. .com).";
+  if (parts.length > 2) return "Email cannot contain more than one '@'.";
+  const [localPart, domainPart] = parts;
+  if (!localPart) return "Email is missing the username before '@' (e.g. your.name@gmail.com).";
+  if (
+    localPart.startsWith(".") ||
+    localPart.endsWith(".") ||
+    localPart.includes("..") ||
+    !/^[A-Za-z0-9._%+-]+$/.test(localPart)
+  ) {
+    return "Email username before '@' contains invalid characters or dot placement.";
+  }
+  if (!domainPart) return "Email is missing the domain after '@' (e.g. gmail.com).";
+  if (!domainPart.includes(".")) {
+    return "Email domain is missing '.' and an extension (e.g. .com, .in).";
+  }
+  const segments = domainPart.split(".");
+  if (segments.some((s) => s.length === 0)) {
+    return "Email domain is incomplete (e.g. gmail.com).";
+  }
+  if (
+    segments.some(
+      (s) => s.startsWith("-") || s.endsWith("-") || !/^[A-Za-z0-9-]+$/.test(s)
+    )
+  ) {
+    return "Email domain contains invalid characters (e.g. gmail.com).";
+  }
+  const tld = segments[segments.length - 1];
+  if (tld.length < 2) return "Email domain extension is too short (e.g. .com, .in).";
+  if (!/^[A-Za-z]{2,12}$/.test(tld)) {
+    return "Email domain extension must contain letters only (e.g. .com, .in, .org).";
+  }
   return "";
 }
 
@@ -30,40 +56,93 @@ export function validatePassword(raw) {
 
 export function validateName(raw) {
   const value = typeof raw === "string" ? raw.trim() : "";
-  if (!value) return "Name is required.";
-  if (value.length < 2) return "Name must be at least 2 characters.";
-  if (!/^[A-Za-z\s'.-]+$/.test(value)) return "Name can only contain letters, spaces, . ' and -.";
+  if (!value) return "Full name is missing. Please enter the employee's full name.";
+  if (/\d/.test(value)) return "Full name cannot contain numbers.";
+  if (!/^[A-Za-z\s'.-]+$/.test(value)) {
+    return "Invalid name. Use only letters, spaces, hyphens, or apostrophes.";
+  }
+  if (!/^[A-Za-z]/.test(value)) {
+    return "Full name must start with a letter.";
+  }
+  const letterCount = (value.match(/[A-Za-z]/g) || []).length;
+  if (value.length < 2 || letterCount < 2) {
+    return `Name is too short (${letterCount} ${letterCount === 1 ? "letter" : "letters"}). Enter at least 2 letters.`;
+  }
+  if (value.length > 80) {
+    return `Full name is too long (${value.length} chars). Maximum 80 characters allowed.`;
+  }
   return "";
 }
 
 export function validatePhone(raw) {
   const value = typeof raw === "string" ? raw.trim() : "";
-  if (!value) return "Phone number is required.";
-  if (!/^[+\d\s().-]+$/.test(value)) return "Phone number contains invalid characters.";
-  const digits = value.replace(/\D/g, "");
-  if (digits.length < 10) return `Phone has only ${digits.length} digit(s); 10 are required.`;
-  if (digits.length > 15) return "Phone number is too long (max 15 digits).";
+  if (!value) return "Mobile number is missing. Please enter a 10-digit mobile number.";
+  if (/[A-Za-z]/.test(value)) {
+    return "Mobile number cannot contain letters. Enter 10 digits only (0–9).";
+  }
+  if (!/^\d+$/.test(value)) {
+    return "Mobile number must contain digits only (0–9) without spaces, +, or symbols.";
+  }
+  if (value.length < 10) {
+    const missing = 10 - value.length;
+    return `Mobile number has only ${value.length} ${
+      value.length === 1 ? "digit" : "digits"
+    } — ${missing} more ${missing === 1 ? "digit" : "digits"} needed (exact 10 digits required).`;
+  }
+  if (value.length > 10) {
+    const extra = value.length - 10;
+    return `Mobile number has ${value.length} digits — remove ${extra} extra ${
+      extra === 1 ? "digit" : "digits"
+    } (only 10 digits allowed).`;
+  }
+  if (value.startsWith("0")) {
+    return "Mobile number cannot start with 0. Enter a valid 10-digit mobile number.";
+  }
+  if (/^(\d)\1{9}$/.test(value)) {
+    return "Invalid mobile number. All 10 digits cannot be identical.";
+  }
   return "";
 }
 
 export function validateEmployeeId(raw) {
   const value = typeof raw === "string" ? raw.trim() : "";
-  if (!value) return "Employee ID is required.";
-  if (!/^[A-Za-z0-9_-]{3,20}$/.test(value)) {
-    return "Employee ID must be 3-20 characters: letters, numbers, - or _.";
+  if (!value) return "Employee ID is missing. Please enter an Employee ID (e.g. EMP-1001).";
+  if (/\s/.test(value)) return "Employee ID cannot contain spaces.";
+  if (!/^[A-Za-z0-9_-]+$/.test(value)) {
+    return "Wrong Employee ID format. Use only letters, numbers, hyphens, or underscores.";
+  }
+  if (value.length < 3) {
+    return `Employee ID is too short (${value.length} chars). Enter at least 3 characters.`;
+  }
+  if (value.length > 20) {
+    return `Employee ID is too long (${value.length} chars). Maximum 20 characters allowed.`;
+  }
+  if (!/[A-Za-z0-9]/.test(value)) {
+    return "Employee ID must include letters or numbers.";
   }
   return "";
 }
 
 export function validateAddress(raw) {
   const value = typeof raw === "string" ? raw.trim() : "";
-  if (!value) return "Address is required.";
-  if (value.length < 10) return "Address must be at least 10 characters.";
+  if (!value) return "Address is missing. Please enter the residential address.";
+  if (value.length < 10) {
+    return `Address is incomplete (${value.length} chars). Enter at least 10 characters (street, city, postal code).`;
+  }
+  if (value.length > 300) {
+    return `Address is too long (${value.length} chars). Maximum 300 characters allowed.`;
+  }
+  const letterCount = (value.match(/[A-Za-z]/g) || []).length;
+  if (letterCount < 3) {
+    return "Address must include a valid street and city name (letters required, not only numbers or symbols).";
+  }
   return "";
 }
 
 export function validateGender(raw) {
-  return GENDERS.includes(raw) ? "" : "Please select a valid gender.";
+  const value = typeof raw === "string" ? raw.trim() : "";
+  if (!value) return "Gender is missing. Please select a gender option.";
+  return GENDERS.includes(value) ? "" : "Please select a valid gender option.";
 }
 
 export function validateRequiredText(raw, label, min = 2) {

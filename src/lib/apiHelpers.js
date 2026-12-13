@@ -29,7 +29,7 @@ export function toCsv(columns, rows) {
   return [header, ...lines].join("\n");
 }
 
-export function serializeEmployee(emp, hasLogin = false) {
+export function serializeEmployee(emp, hasLogin = false, approvalStatus = "Approved") {
   return {
     id: emp.id,
     employeeId: emp.employeeId,
@@ -43,5 +43,6 @@ export function serializeEmployee(emp, hasLogin = false) {
     managerId: emp.managerId || null,
     createdAt: emp.createdAt,
     hasLogin,
+    approvalStatus,
   };
 }

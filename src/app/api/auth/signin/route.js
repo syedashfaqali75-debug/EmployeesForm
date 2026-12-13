@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { verifyPassword } from "@/lib/password";
 import { AUTH_COOKIE_NAME, signJwt } from "@/lib/jwt";
-import { getUserRole } from "@/lib/roles";
+import { ROLES, getUserRole } from "@/lib/roles";
+import {
+  APPROVAL_STATUS,
+  getApprovalBlockMessage,
+  resolveApprovalStatus,
+} from "@/lib/approval";
 import { findUserByEmail, normalizeEmail } from "@/lib/userLookup";
 import { ensureConfiguredAdmin } from "@/lib/adminBootstrap";
 
@@ -33,6 +38,19 @@ export async function POST(request) {
         { error: "Invalid email or password. Please check your credentials or Sign Up." },
         { status: 401 }
       );
+    }
+
+    if (getUserRole(user) === ROLES.EMPLOYEE) {
+      const approvalStatus = resolveApprovalStatus(user);
+      if (approvalStatus !== APPROVAL_STATUS.APPROVED) {
+        return NextResponse.json(
+          {
+            error: getApprovalBlockMessage(approvalStatus),
+            approvalStatus,
+          },
+          { status: 403 }
+        );
+      }
     }
 
     const accountStatus = user.verified ? "Active" : "Pending";

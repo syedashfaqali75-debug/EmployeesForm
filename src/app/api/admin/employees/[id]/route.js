@@ -13,6 +13,13 @@ import {
   validateRequiredText,
 } from "@/lib/validators";
 import { badRequest, hasErrors, isValidObjectId, serializeEmployee, str } from "@/lib/apiHelpers";
+import {
+  APPROVAL_STATUS,
+  USER_ROLE_BY_APPROVAL,
+  resolveApprovalStatus,
+  syncMongoApprovalStatus,
+} from "@/lib/approval";
+import { findUserByEmail } from "@/lib/userLookup";
 
 async function loadEmployee(id) {
   if (!isValidObjectId(id)) return null;
@@ -40,7 +47,7 @@ export async function GET(request, { params }) {
 
     return NextResponse.json({
       employee: {
-        ...serializeEmployee(employee, Boolean(user)),
+        ...serializeEmployee(employee, Boolean(user), resolveApprovalStatus(user)),
         emergencyContact: employee.emergencyContact || null,
         bankDetails: employee.bankDetails
           ? { ...employee.bankDetails, accountNumber: maskAccount(employee.bankDetails.accountNumber) }
@@ -180,14 +187,89 @@ export async function PUT(request, { params }) {
       ]);
     }
 
+    const updatedUser = await findUserByEmail(next.email);
+
     return NextResponse.json({
       success: true,
       message: "Employee updated.",
-      employee: serializeEmployee(updated, true),
+      employee: serializeEmployee(
+        updated,
+        Boolean(updatedUser),
+        resolveApprovalStatus(updatedUser)
+      ),
     });
   } catch (error) {
     console.error("Admin employee PUT error:", error);
     return NextResponse.json({ error: "Failed to update employee." }, { status: 500 });
+  }
+}
+
+// PATCH /api/admin/employees/:id -> Approve or Reject an employee registration request
+export async function PATCH(request, { params }) {
+  try {
+    const guard = await requireRole(request, [ROLES.ADMIN]);
+    if (!guard.ok) return guard.response;
+
+    const { id } = await params;
+    const employee = await loadEmployee(id);
+    if (!employee) return notFound();
+
+    const body = (await request.json().catch(() => null)) || {};
+    const approvalStatus = str(body.approvalStatus);
+    const validStatuses = [
+      APPROVAL_STATUS.APPROVED,
+      APPROVAL_STATUS.REJECTED,
+      APPROVAL_STATUS.PENDING,
+    ];
+
+    if (!validStatuses.includes(approvalStatus)) {
+      return NextResponse.json(
+        { error: "approvalStatus must be Approved, Rejected, or Pending." },
+        { status: 400 }
+      );
+    }
+
+    const email = employee.email.trim().toLowerCase();
+    const user = await findUserByEmail(email);
+    if (user && getUserRole(user) === ROLES.ADMIN) {
+      return NextResponse.json(
+        { error: "Administrator accounts cannot be modified through employee approval." },
+        { status: 409 }
+      );
+    }
+
+    let updatedUser = user;
+    if (user) {
+      updatedUser = await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          role: USER_ROLE_BY_APPROVAL[approvalStatus],
+          verified: approvalStatus === APPROVAL_STATUS.APPROVED,
+          employeeId: employee.employeeId,
+          fullName: employee.name,
+        },
+      });
+    }
+
+    await syncMongoApprovalStatus(email, approvalStatus);
+
+    return NextResponse.json({
+      success: true,
+      approvalStatus,
+      message:
+        approvalStatus === APPROVAL_STATUS.APPROVED
+          ? `${employee.name} (${employee.employeeId}) approved! They can now log in to their Employee Dashboard.`
+          : approvalStatus === APPROVAL_STATUS.REJECTED
+          ? `${employee.name} (${employee.employeeId}) registration rejected.`
+          : `${employee.name} (${employee.employeeId}) moved to Pending status.`,
+      employee: serializeEmployee(employee, Boolean(updatedUser), approvalStatus),
+    });
+  } catch (error) {
+    console.error("Admin employee PATCH approval error:", error);
+    return NextResponse.json(
+      { error: "Failed to update employee approval status." },
+      { status: 500 }
+    );
   }
 }
 

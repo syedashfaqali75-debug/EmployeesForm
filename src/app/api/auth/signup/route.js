@@ -8,6 +8,7 @@ import {
 import prisma from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
 import { findUserByEmail, normalizeEmail } from "@/lib/userLookup";
+import { validateEmail, validateName } from "@/lib/validators";
 
 function escapeHtml(str) {
   return str
@@ -18,26 +19,6 @@ function escapeHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
-function validateServerEmail(rawEmail) {
-  const email = typeof rawEmail === "string" ? rawEmail.trim() : "";
-  if (!email) return "Email address is missing.";
-  if (/\s/.test(email)) return "Email address cannot contain spaces.";
-  if (!email.includes("@")) return "Email is missing '@' (e.g. name@company.com).";
-
-  const parts = email.split("@");
-  if (parts.length !== 2 || !parts[0] || !parts[1]) {
-    return "Email must have a valid username and domain around '@'.";
-  }
-  const domainParts = parts[1].split(".");
-  if (domainParts.length < 2 || domainParts.some((seg) => seg.length === 0)) {
-    return "Email domain is incomplete (e.g. company.com).";
-  }
-  if (domainParts[domainParts.length - 1].length < 2) {
-    return "Email domain extension is incomplete.";
-  }
-  return "";
-}
-
 export async function POST(request) {
   try {
     const body = await request.json();
@@ -45,14 +26,12 @@ export async function POST(request) {
     const email = normalizeEmail(body?.email);
     const isResend = Boolean(body?.resend);
 
-    if (!fullName || fullName.length < 2) {
-      return NextResponse.json(
-        { error: "Full name is missing or too short." },
-        { status: 400 }
-      );
+    const nameError = validateName(fullName);
+    if (nameError) {
+      return NextResponse.json({ error: nameError }, { status: 400 });
     }
 
-    const emailError = validateServerEmail(email);
+    const emailError = validateEmail(email);
     if (emailError) {
       return NextResponse.json({ error: emailError }, { status: 400 });
     }
@@ -68,9 +47,12 @@ export async function POST(request) {
     }
 
     const existingUser = await findUserByEmail(email);
-    if (existingUser) {
+    const existingEmployee = await prisma.employee.findFirst({
+      where: { email: { equals: email, mode: "insensitive" } },
+    });
+    if (existingUser || existingEmployee) {
       return NextResponse.json(
-        { error: "An account with this email already exists. Please Sign In." },
+        { error: "An account with this email address already exists. Duplicate registration is not allowed." },
         { status: 409 }
       );
     }
@@ -81,6 +63,12 @@ export async function POST(request) {
       if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
         return NextResponse.json(
           { error: "Password must be at least 8 characters with a letter and a number." },
+          { status: 400 }
+        );
+      }
+      if (typeof body?.confirmPassword === "string" && body.confirmPassword !== password) {
+        return NextResponse.json(
+          { error: "Passwords do not match." },
           { status: 400 }
         );
       }

@@ -21,6 +21,7 @@ export async function GET(request) {
 
     const [
       allEmployees,
+      pendingApprovalUsers,
       pendingLeaves,
       submittedExpenses,
       activeTickets,
@@ -32,6 +33,11 @@ export async function GET(request) {
       prisma.employee.findMany({
         orderBy: { createdAt: "desc" },
         take: 200,
+      }),
+      prisma.user.findMany({
+        where: { role: "EMPLOYEE_PENDING" },
+        orderBy: { createdAt: "desc" },
+        take: 25,
       }),
       prisma.leaveRequest.findMany({
         where: { status: "Pending" },
@@ -73,6 +79,22 @@ export async function GET(request) {
     };
 
     const items = [];
+
+    // 0. Pending Employee Registration Approvals (Top Action Required)
+    for (const u of pendingApprovalUsers) {
+      const emp = empByEmail.get(String(u.email || "").toLowerCase());
+      const id = `approval:${u.id}`;
+      items.push({
+        id,
+        category: "Approvals",
+        priority: "action",
+        title: `Employee Registration Pending Approval — ${emp ? `${emp.name} (${emp.employeeId})` : u.fullName}`,
+        message: `${u.email}${emp ? ` • ${emp.department} (${emp.role})` : ""} — Review & approve in Directory`,
+        href: "/admin/directory",
+        createdAt: emp?.createdAt || u.createdAt,
+        read: readSet.has(id),
+      });
+    }
 
     // 1. Pending Leave Requests (Action Required)
     for (const l of pendingLeaves) {

@@ -6,6 +6,12 @@ import {
   signJwt,
 } from "@/lib/jwt";
 import prisma from "@/lib/prisma";
+import { generateNextEmployeeId } from "@/lib/employeeId";
+import {
+  APPROVAL_STATUS,
+  USER_ROLE_BY_APPROVAL,
+  syncMongoApprovalStatus,
+} from "@/lib/approval";
 import { findUserByEmail, normalizeEmail } from "@/lib/userLookup";
 
 export async function POST(request) {
@@ -49,26 +55,58 @@ export async function POST(request) {
       return NextResponse.json({ error: verification.error }, { status: 400 });
     }
 
-    let user = await findUserByEmail(email);
-    if (!user) {
-      user = await prisma.user.create({
-        data: {
-          fullName: verification.fullName || email.split("@")[0],
-          email,
-          passwordHash: verification.passwordHash,
-          verified: true,
-          role: "EMPLOYEE",
-        },
-      });
+    // Prevent duplicate email registrations across both User and Employee collections
+    const [existingUser, existingEmployee] = await Promise.all([
+      findUserByEmail(email),
+      prisma.employee.findFirst({
+        where: { email: { equals: email, mode: "insensitive" } },
+      }),
+    ]);
+
+    if (existingUser || existingEmployee) {
+      return NextResponse.json(
+        { error: "An account with this email address is already registered." },
+        { status: 409 }
+      );
     }
 
-    // Issue a short-lived signed JWT dedicated to completing Step 2 (/employee-form)
+    const assignedEmployeeId = await generateNextEmployeeId();
+    const fullName = verification.fullName || email.split("@")[0];
+
+    const user = await prisma.user.create({
+      data: {
+        fullName,
+        email,
+        passwordHash: verification.passwordHash,
+        verified: false,
+        role: USER_ROLE_BY_APPROVAL[APPROVAL_STATUS.PENDING],
+        employeeId: assignedEmployeeId,
+      },
+    });
+
+    await prisma.employee.create({
+      data: {
+        employeeId: assignedEmployeeId,
+        name: fullName,
+        email,
+        phone: "Pending",
+        gender: "Prefer not to say",
+        address: "Pending profile completion",
+      },
+    });
+
+    await syncMongoApprovalStatus(email, APPROVAL_STATUS.PENDING);
+
+    // Issue a short-lived signed JWT dedicated ONLY to completing Step 2 (/employee-form).
+    // Does NOT grant access to /employee (Employee Dashboard requires Admin approval + hr_auth_token).
     const registrationToken = signJwt(
       {
         sub: user.id,
         email: user.email,
         name: user.fullName,
+        employeeId: assignedEmployeeId,
         role: "EMPLOYEE",
+        approvalStatus: APPROVAL_STATUS.PENDING,
         purpose: "employee_registration",
       },
       REGISTRATION_JWT_TTL_SECONDS
@@ -79,12 +117,16 @@ export async function POST(request) {
       registrationToken,
       tokenType: "Bearer",
       expiresIn: REGISTRATION_JWT_TTL_SECONDS,
+      approvalStatus: APPROVAL_STATUS.PENDING,
       user: {
         name: user.fullName,
         email: user.email,
+        employeeId: assignedEmployeeId,
         role: "EMPLOYEE",
+        approvalStatus: APPROVAL_STATUS.PENDING,
       },
-      message: "Email verified and registration JWT issued!",
+      message:
+        "Email verified! Complete your profile details to send your registration to Admin for approval.",
     });
 
     response.cookies.set(OTP_COOKIE_NAME, "", {

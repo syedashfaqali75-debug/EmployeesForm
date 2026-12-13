@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
+import { resolveApprovalStatus } from "@/lib/approval";
 import { ROLES } from "@/lib/roles";
 import { validateAddress, validatePhone, DEFAULT_ORG_TIMEZONE, getTodayDateString } from "@/lib/validators";
 import { badRequest, hasErrors, str } from "@/lib/apiHelpers";
@@ -14,7 +15,10 @@ export async function GET(request) {
     const today = getTodayDateString(DEFAULT_ORG_TIMEZONE);
 
     const [employee, leaves, attendance] = await Promise.all([
-      prisma.employee.findFirst({ where: { email }, orderBy: { createdAt: "desc" } }),
+      prisma.employee.findFirst({
+        where: { email: { equals: email, mode: "insensitive" } },
+        orderBy: { createdAt: "desc" },
+      }),
       prisma.leaveRequest.findMany({ where: { email }, orderBy: { createdAt: "desc" }, take: 20 }),
       prisma.attendanceRecord.findMany({ where: { email }, orderBy: { createdAt: "desc" }, take: 30 }),
     ]);
@@ -26,12 +30,17 @@ export async function GET(request) {
 
     const todayAttendance = attendance.find((r) => r.date === today) || null;
 
+    const approvalStatus = resolveApprovalStatus(guard.user);
+
     return NextResponse.json({
       user: {
+        id: guard.user.id,
         name: guard.user.fullName,
         email: guard.user.email,
+        employeeId: employee?.employeeId || guard.user.employeeId || null,
         role: ROLES.EMPLOYEE,
-        accountStatus: guard.user.verified ? "Active" : "Pending",
+        approvalStatus,
+        accountStatus: "Active",
       },
       employee: employee
         ? {
@@ -44,6 +53,7 @@ export async function GET(request) {
             address: employee.address,
             department: employee.department,
             jobTitle: employee.role,
+            approvalStatus,
             emergencyContact: employee.emergencyContact || { name: "", relation: "", phone: "" },
           }
         : null,
@@ -77,9 +87,11 @@ export async function PUT(request) {
     const phone = "phone" in body ? str(body.phone) : employee.phone;
     const address = "address" in body ? str(body.address) : employee.address;
 
+    const emergencyPhone = body.emergencyContact ? str(body.emergencyContact.phone) : "";
     const errors = {
       phone: validatePhone(phone),
       address: validateAddress(address),
+      emergencyPhone: emergencyPhone ? validatePhone(emergencyPhone) : "",
     };
     if (hasErrors(errors)) return badRequest(errors);
 

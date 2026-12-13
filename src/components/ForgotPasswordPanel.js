@@ -160,7 +160,7 @@ export default function ForgotPasswordPanel({ initialEmail = "", audience, onBac
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder={audience === "admin" ? "syedashfaqali75@gmail.com" : "you@company.com"}
+              placeholder={audience === "admin" ? "admin@company.com" : "your.name@gmail.com"}
               className={inputCls}
             />
           </div>

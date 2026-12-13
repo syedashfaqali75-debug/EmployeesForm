@@ -2,8 +2,22 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { generateNextEmployeeId } from "@/lib/employeeId";
 import { REGISTRATION_COOKIE_NAME, extractBearerToken, verifyJwt } from "@/lib/jwt";
-
-const VALID_GENDERS = new Set(["Male", "Female", "Non-binary", "Prefer not to say"]);
+import {
+  APPROVAL_STATUS,
+  resolveApprovalStatus,
+  syncMongoApprovalStatus,
+} from "@/lib/approval";
+import { badRequest, hasErrors } from "@/lib/apiHelpers";
+import { findUserByEmail } from "@/lib/userLookup";
+import {
+  validateAddress,
+  validateEmail,
+  validateEmployeeId,
+  validateGender,
+  validateName,
+  validatePhone,
+  validateRequiredText,
+} from "@/lib/validators";
 
 export async function POST(request) {
   try {
@@ -14,92 +28,149 @@ export async function POST(request) {
     const phone = typeof body?.phone === "string" ? body.phone.trim() : "";
     const gender = typeof body?.gender === "string" ? body.gender.trim() : "";
     const address = typeof body?.address === "string" ? body.address.trim() : "";
+    const department =
+      typeof body?.department === "string" && body.department.trim()
+        ? body.department.trim()
+        : undefined;
+    const jobTitle =
+      typeof body?.jobTitle === "string" && body.jobTitle.trim()
+        ? body.jobTitle.trim()
+        : undefined;
 
     // If a verified registration JWT (from OTP verification) is present via cookie or Bearer header,
     // bind the registration email directly to the cryptographically verified JWT claim so it cannot be spoofed.
     const bearer = extractBearerToken(request);
     const regCookie = request.cookies.get(REGISTRATION_COOKIE_NAME)?.value || "";
     const regJwt = verifyJwt(bearer || regCookie);
-    if (regJwt.valid && regJwt.payload?.purpose === "employee_registration" && regJwt.payload.email) {
+    const isVerifiedRegJwt = Boolean(
+      regJwt.valid && regJwt.payload?.purpose === "employee_registration" && regJwt.payload.email
+    );
+    if (isVerifiedRegJwt) {
       email = String(regJwt.payload.email).trim().toLowerCase();
     }
 
-    if (providedId && !/^[A-Za-z0-9_-]{3,20}$/.test(providedId)) {
-      return NextResponse.json(
-        { error: "Invalid Employee ID. Use 3–20 letters, numbers, hyphens, or underscores." },
-        { status: 400 }
-      );
-    }
-    if (!name || name.length < 2) {
-      return NextResponse.json({ error: "Full name is required (min 2 chars)." }, { status: 400 });
-    }
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
-      return NextResponse.json({ error: "A valid email address is required." }, { status: 400 });
-    }
-    const digitsOnly = phone.replace(/\D/g, "");
-    if (!phone || digitsOnly.length < 10 || digitsOnly.length > 15) {
-      return NextResponse.json(
-        { error: "Phone number must contain 10–15 digits." },
-        { status: 400 }
-      );
-    }
-    if (!VALID_GENDERS.has(gender)) {
-      return NextResponse.json({ error: "Please select a valid gender." }, { status: 400 });
-    }
-    if (!address || address.length < 10) {
-      return NextResponse.json(
-        { error: "Address is required (min 10 characters)." },
-        { status: 400 }
-      );
+    const errors = {
+      employeeId: providedId ? validateEmployeeId(providedId) : "",
+      name: validateName(name),
+      email: validateEmail(email),
+      phone: validatePhone(phone),
+      gender: validateGender(gender),
+      address: validateAddress(address),
+      department: department !== undefined ? validateRequiredText(department, "Department") : "",
+      jobTitle: jobTitle !== undefined ? validateRequiredText(jobTitle, "Job title") : "",
+    };
+
+    if (hasErrors(errors)) {
+      return badRequest(errors);
     }
 
-    const employeeId = providedId || (await generateNextEmployeeId());
+    const [existingEmployee, existingUser] = await Promise.all([
+      prisma.employee.findFirst({
+        where: { email: { equals: email, mode: "insensitive" } },
+      }),
+      findUserByEmail(email),
+    ]);
 
-    if (providedId) {
-      const existing = await prisma.employee.findUnique({ where: { employeeId } });
-      if (existing) {
+    let employee;
+
+    if (existingEmployee) {
+      // Allow completing Step 2 (/employee-form) ONLY if the caller holds the verified
+      // registration JWT for this pending account; block all duplicate email registrations.
+      const canFinalizePendingProfile =
+        isVerifiedRegJwt &&
+        existingUser &&
+        resolveApprovalStatus(existingUser) === APPROVAL_STATUS.PENDING;
+
+      if (!canFinalizePendingProfile) {
         return NextResponse.json(
-          { error: `Employee ID "${employeeId}" already exists in the database.` },
+          { error: "An employee account with this email address is already registered." },
           { status: 409 }
         );
       }
+
+      employee = await prisma.employee.update({
+        where: { id: existingEmployee.id },
+        data: {
+          name,
+          email,
+          phone,
+          gender,
+          address,
+          ...(department ? { department } : {}),
+          ...(jobTitle ? { role: jobTitle } : {}),
+        },
+      });
+    } else {
+      if (existingUser && !isVerifiedRegJwt) {
+        return NextResponse.json(
+          { error: "An account with this email address is already registered." },
+          { status: 409 }
+        );
+      }
+
+      const assignedId =
+        (isVerifiedRegJwt && regJwt.payload?.employeeId) ||
+        providedId ||
+        (await generateNextEmployeeId());
+
+      if (providedId) {
+        const idClash = await prisma.employee.findUnique({ where: { employeeId: assignedId } });
+        if (idClash) {
+          return NextResponse.json(
+            { error: `Employee ID "${assignedId}" already exists in the database.` },
+            { status: 409 }
+          );
+        }
+      }
+
+      employee = await prisma.employee.create({
+        data: {
+          employeeId: assignedId,
+          name,
+          email,
+          phone,
+          gender,
+          address,
+          ...(department ? { department } : {}),
+          ...(jobTitle ? { role: jobTitle } : {}),
+        },
+      });
     }
 
-    const employee = await prisma.employee.create({
-      data: {
-        employeeId,
-        name,
-        email,
-        phone,
-        gender,
-        address,
-      },
-    });
+    // Link auto-generated Employee ID & updated full name to the pending user record
+    if (existingUser && existingUser.role !== "ADMIN") {
+      await prisma.user.update({
+        where: { id: existingUser.id },
+        data: {
+          fullName: name,
+          employeeId: employee.employeeId,
+        },
+      });
+    }
 
-    // Link auto-generated Employee ID to the user's login record if present
-    await prisma.user.updateMany({
-      where: { email, role: { not: "ADMIN" } },
-      data: { employeeId: employee.employeeId },
-    });
+    const approvalStatus = existingUser
+      ? resolveApprovalStatus(existingUser)
+      : APPROVAL_STATUS.PENDING;
+    await syncMongoApprovalStatus(email, approvalStatus);
 
     const response = NextResponse.json(
       {
         success: true,
-        jwtVerifiedRegistration: Boolean(
-          regJwt.valid && regJwt.payload?.purpose === "employee_registration"
-        ),
+        jwtVerifiedRegistration: isVerifiedRegJwt,
+        approvalStatus,
         employee: {
           id: employee.id,
           employeeId: employee.employeeId,
           name: employee.name,
           email: employee.email,
+          approvalStatus,
         },
-        message: `${employee.name} (${employee.employeeId}) has been saved to MongoDB.`,
+        message: `${employee.name} (${employee.employeeId}) submitted for Admin approval.`,
       },
       { status: 201 }
     );
 
-    // Single-use cleanup: clear the onboarding registration JWT cookie after profile creation
+    // Single-use cleanup: clear the onboarding registration JWT cookie after profile submission
     if (regCookie) {
       response.cookies.set(REGISTRATION_COOKIE_NAME, "", {
         httpOnly: true,
@@ -112,7 +183,10 @@ export async function POST(request) {
 
     return response;
   } catch (error) {
-    console.error("Save employee error:", error instanceof Error ? error.message : "Unknown error");
+    console.error(
+      "Save employee error:",
+      error instanceof Error ? error.message : "Unknown error"
+    );
     return NextResponse.json(
       { error: "Unable to save employee record." },
       { status: 500 }

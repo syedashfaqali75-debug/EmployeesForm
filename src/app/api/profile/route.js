@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { authenticateRequest } from "@/lib/auth";
+import { validateAddress, validateName, validatePhone } from "@/lib/validators";
 
 export async function GET(request) {
   try {
@@ -69,14 +70,20 @@ export async function PUT(request) {
     const phone = typeof body?.phone === "string" ? body.phone.trim() : employee.phone;
     const address = typeof body?.address === "string" ? body.address.trim() : employee.address;
 
-    if (!name || name.length < 2) {
-      return NextResponse.json({ error: "Full name must be at least 2 characters." }, { status: 400 });
-    }
-    if (!phone || phone.replace(/\D/g, "").length < 10) {
-      return NextResponse.json({ error: "Phone number must have at least 10 digits." }, { status: 400 });
-    }
-    if (!address || address.length < 10) {
-      return NextResponse.json({ error: "Address must be at least 10 characters." }, { status: 400 });
+    const nameErr = validateName(name);
+    if (nameErr) return NextResponse.json({ error: nameErr }, { status: 400 });
+
+    const phoneErr = validatePhone(phone);
+    if (phoneErr) return NextResponse.json({ error: phoneErr }, { status: 400 });
+
+    const addrErr = validateAddress(address);
+    if (addrErr) return NextResponse.json({ error: addrErr }, { status: 400 });
+
+    if (body?.emergencyContact?.phone && String(body.emergencyContact.phone).trim()) {
+      const emgPhoneErr = validatePhone(String(body.emergencyContact.phone));
+      if (emgPhoneErr) {
+        return NextResponse.json({ error: `Emergency contact: ${emgPhoneErr}` }, { status: 400 });
+      }
     }
 
     const emergencyContact = body?.emergencyContact

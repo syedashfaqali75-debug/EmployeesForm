@@ -4,6 +4,14 @@ import { useState, useRef, useEffect, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ToastProvider";
 import { buildJwtHeaders, clearClientJwts } from "@/lib/clientJwt";
+import {
+  validateAddress,
+  validateEmail,
+  validateEmployeeId,
+  validateGender,
+  validateName,
+  validatePhone,
+} from "@/lib/validators";
 
 const INITIAL_VALUES = {
   employeeId: "",
@@ -51,122 +59,28 @@ const FIELD_LABELS = {
   employeeId: "Employee ID",
   name: "Full Name",
   email: "Email Address",
-  phone: "Phone Number",
+  phone: "Mobile Number",
   gender: "Gender",
-  address: "Address",
+  address: "Residential Address",
 };
 
 /**
- * Validates a single employee form field and returns a specific error message or "".
+ * Validates a single employee form field using the shared client/server rules.
  */
 function validateField(field, rawValue) {
-  const value = typeof rawValue === "string" ? rawValue.trim() : "";
-
   switch (field) {
-    case "employeeId": {
-      if (!value) {
-        return "Employee ID is missing. Please enter an Employee ID (e.g. EMP-1042).";
-      }
-      if (/\s/.test(value)) {
-        return "Employee ID cannot contain spaces.";
-      }
-      if (!/^[A-Za-z0-9_-]+$/.test(value)) {
-        return "Wrong Employee ID format. Use only letters, numbers, hyphens, or underscores.";
-      }
-      if (value.length < 3) {
-        return `Employee ID is too short (${value.length} chars). Enter at least 3 characters (e.g. EMP-101).`;
-      }
-      if (value.length > 20) {
-        return `Employee ID is too long (${value.length} chars). Maximum 20 characters allowed.`;
-      }
-      if (!/[A-Za-z0-9]/.test(value)) {
-        return "Wrong Employee ID. It must include letters or numbers (e.g. EMP-1042).";
-      }
-      return "";
-    }
-    case "name": {
-      if (!value) {
-        return "Full name is missing. Please enter the employee's full name.";
-      }
-      if (!/^[A-Za-z\s'.-]+$/.test(value)) {
-        return "Invalid name. Use only letters, spaces, hyphens, or apostrophes.";
-      }
-      if (value.length < 2) {
-        return `Name is too short (${value.length} character). Enter at least 2 characters.`;
-      }
-      return "";
-    }
-    case "email": {
-      if (!value) {
-        return "Email address is missing. Please enter an email address.";
-      }
-      if (/\s/.test(value)) {
-        return "Email address cannot contain spaces.";
-      }
-      if (!value.includes("@")) {
-        return "Email is missing '@' (e.g. name@company.com).";
-      }
-      const parts = value.split("@");
-      if (parts.length > 2) {
-        return "Email cannot contain more than one '@'.";
-      }
-      const [localPart, domainPart] = parts;
-      if (!localPart) {
-        return "Email is missing the username before '@' (e.g. name@company.com).";
-      }
-      if (!domainPart) {
-        return "Email is missing the domain after '@' (e.g. company.com).";
-      }
-      if (!domainPart.includes(".")) {
-        return "Email domain is missing '.' and an extension (e.g. .com, .org).";
-      }
-      const domainSegments = domainPart.split(".");
-      if (domainSegments.some((seg) => seg.length === 0)) {
-        return "Email domain is incomplete (e.g. company.com).";
-      }
-      const tld = domainSegments[domainSegments.length - 1];
-      if (tld.length < 2) {
-        return "Email domain extension is incomplete (e.g. .com, .in).";
-      }
-      return "";
-    }
-    case "phone": {
-      if (!value) {
-        return "Phone number is missing. Please enter a 10-digit phone number.";
-      }
-      if (!/^[+\d\s().-]+$/.test(value)) {
-        return "Phone number contains invalid characters. Use digits only (or +, -, spaces).";
-      }
-      const digitsOnly = value.replace(/\D/g, "");
-      if (digitsOnly.length === 0) {
-        return "Phone number is missing digits. Please enter a 10-digit phone number.";
-      }
-      if (digitsOnly.length < 10) {
-        const missing = 10 - digitsOnly.length;
-        return `Phone number has only ${digitsOnly.length} ${
-          digitsOnly.length === 1 ? "digit" : "digits"
-        } — ${missing} more ${missing === 1 ? "digit" : "digits"} needed (10 digits required).`;
-      }
-      if (digitsOnly.length > 15) {
-        return `Phone number is too long (${digitsOnly.length} digits). Maximum 15 digits allowed.`;
-      }
-      return "";
-    }
-    case "gender": {
-      if (!value) {
-        return "Gender is missing. Please select a gender option.";
-      }
-      return "";
-    }
-    case "address": {
-      if (!value) {
-        return "Address is missing. Please enter the residential address.";
-      }
-      if (value.length < 10) {
-        return `Address is incomplete (${value.length} chars). Enter at least 10 characters (street, city, postal code).`;
-      }
-      return "";
-    }
+    case "employeeId":
+      return validateEmployeeId(rawValue);
+    case "name":
+      return validateName(rawValue);
+    case "email":
+      return validateEmail(rawValue);
+    case "phone":
+      return validatePhone(rawValue);
+    case "gender":
+      return validateGender(rawValue);
+    case "address":
+      return validateAddress(rawValue);
     default:
       return "";
   }
@@ -219,6 +133,10 @@ export default function EmployeeForm({ initialEmployeeId = "" }) {
   useEffect(() => {
     let active = true;
     async function fetchNextId() {
+      if (signedInUser?.employeeId) {
+        if (active) setAutoEmployeeId(signedInUser.employeeId);
+        return;
+      }
       try {
         const res = await fetch("/api/employees/next-id", { cache: "no-store" });
         const data = await res.json().catch(() => null);
@@ -226,20 +144,24 @@ export default function EmployeeForm({ initialEmployeeId = "" }) {
           setAutoEmployeeId(data.employeeId);
         }
       } catch {
-        // fallback label remains EMP-AUTO; server generates exact ID on submit
+        // fallback label remains Generating...; server generates exact ID on submit
       }
     }
     fetchNextId();
     return () => {
       active = false;
     };
-  }, []);
+  }, [signedInUser?.employeeId]);
+
+  const displayedEmployeeId = signedInUser?.employeeId || autoEmployeeId;
 
   const effectiveValues = {
     ...values,
     name: values.name !== null ? values.name : signedInUser?.name || "",
     email: values.email !== null ? values.email : signedInUser?.email || "",
   };
+
+  const phoneDigitCount = (effectiveValues.phone || "").replace(/\D/g, "").length;
 
   const completedCount = FIELD_ORDER.filter(
     (field) => validateField(field, effectiveValues[field]) === ""
@@ -332,22 +254,30 @@ export default function EmployeeForm({ initialEmployeeId = "" }) {
         body: JSON.stringify(payload),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => null);
       if (!response.ok) {
         const msg = data?.error || "Failed to save employee record.";
+        if (data?.errors && typeof data.errors === "object") {
+          setErrors((prev) => ({ ...prev, ...data.errors }));
+          const firstInvalid = FIELD_ORDER.find((f) => data.errors[f]);
+          if (firstInvalid && fieldRefs.current[firstInvalid]) {
+            fieldRefs.current[firstInvalid].focus();
+          }
+        }
         setApiError(msg);
         toast.error("Registration Failed", msg);
         return;
       }
 
-      const assignedId = data?.employee?.employeeId || autoEmployeeId;
+      const assignedId = data?.employee?.employeeId || displayedEmployeeId;
       setSubmittedSuccess({ ...payload, employeeId: assignedId });
       toast.success(
-        "Employee Registered",
-        `Your Employee ID is ${assignedId}. Redirecting to Employee Login...`,
-        6000
+        "Sent for Admin Approval",
+        `Assigned ID: ${assignedId}. Once Admin approves your request, sign in using your Gmail or Employee ID.`,
+        7000
       );
       clearClientJwts();
+      localStorage.removeItem("hr_portal_user");
       setValues(INITIAL_VALUES);
       setTouched({});
       setErrors({});
@@ -493,9 +423,9 @@ export default function EmployeeForm({ initialEmployeeId = "" }) {
               />
             </svg>
             <div>
-              <p className="font-semibold">Employee registered successfully</p>
+              <p className="font-semibold">Registration sent to Admin for approval</p>
               <p className="mt-0.5 text-xs text-emerald-700 dark:text-emerald-300">
-                {submittedSuccess.name} ({submittedSuccess.employeeId}) passed all validation checks.
+                {submittedSuccess.name} ({submittedSuccess.employeeId}) is awaiting Admin approval before dashboard login.
               </p>
             </div>
           </div>
@@ -536,7 +466,7 @@ export default function EmployeeForm({ initialEmployeeId = "" }) {
                   name="employeeId"
                   type="text"
                   readOnly
-                  value={autoEmployeeId}
+                  value={displayedEmployeeId}
                   className="w-full cursor-not-allowed rounded-xl border border-emerald-500/70 bg-slate-50/90 py-3 pl-10 pr-4 font-mono text-sm font-semibold text-indigo-700 shadow-xs focus:outline-none dark:border-emerald-500/60 dark:bg-slate-950/70 dark:text-indigo-300"
                 />
               </div>
@@ -580,7 +510,7 @@ export default function EmployeeForm({ initialEmployeeId = "" }) {
                   id="name"
                   name="name"
                   type="text"
-                  placeholder="e.g. Priya Sharma"
+                  placeholder="Enter your full name"
                   value={effectiveValues.name}
                   onChange={(e) => handleChange("name", e.target.value)}
                   onBlur={() => handleBlur("name")}
@@ -640,7 +570,7 @@ export default function EmployeeForm({ initialEmployeeId = "" }) {
                   id="email"
                   name="email"
                   type="email"
-                  placeholder="priya.sharma@company.com"
+                  placeholder="your.name@gmail.com"
                   value={effectiveValues.email}
                   onChange={(e) => handleChange("email", e.target.value)}
                   onBlur={() => handleBlur("email")}
@@ -665,9 +595,15 @@ export default function EmployeeForm({ initialEmployeeId = "" }) {
                   htmlFor="phone"
                   className="text-sm font-medium text-slate-700 dark:text-slate-200"
                 >
-                  Phone Number <span className="text-rose-500">*</span>
+                  Mobile Number <span className="text-rose-500">*</span>
                 </label>
-                {isFieldValid("phone") && <ValidPill />}
+                {isFieldValid("phone") ? (
+                  <ValidPill label="10 Digits Valid" />
+                ) : effectiveValues.phone.trim().length > 0 ? (
+                  <span className="inline-flex items-center rounded-full bg-rose-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-rose-700 dark:bg-rose-950/70 dark:text-rose-300">
+                    {phoneDigitCount} / 10 digits
+                  </span>
+                ) : null}
               </div>
               <div className="group relative">
                 <span
@@ -697,7 +633,9 @@ export default function EmployeeForm({ initialEmployeeId = "" }) {
                   id="phone"
                   name="phone"
                   type="tel"
-                  placeholder="9876543210"
+                  inputMode="numeric"
+                  autoComplete="tel-national"
+                  placeholder="Enter exact 10-digit mobile number"
                   value={effectiveValues.phone}
                   onChange={(e) => handleChange("phone", e.target.value)}
                   onBlur={() => handleBlur("phone")}
@@ -862,7 +800,7 @@ export default function EmployeeForm({ initialEmployeeId = "" }) {
               disabled={isSubmitting}
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 px-7 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/30 transition-all hover:from-indigo-500 hover:via-violet-500 hover:to-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/30 active:scale-[0.99] disabled:opacity-60"
             >
-              {isSubmitting ? "Saving Employee..." : "Register Employee"}
+              {isSubmitting ? "Submitting for Approval..." : "Submit Registration for Approval"}
               {!isSubmitting && (
                 <svg
                   className="h-4 w-4"

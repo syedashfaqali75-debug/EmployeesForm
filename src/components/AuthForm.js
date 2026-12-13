@@ -4,6 +4,10 @@ import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ToastProvider";
 import { saveClientJwt, saveRegistrationJwt } from "@/lib/clientJwt";
+import {
+  validateEmail as validateSharedEmail,
+  validateName as validateSharedName,
+} from "@/lib/validators";
 
 const SIGN_IN_INITIAL = {
   email: "",
@@ -20,40 +24,15 @@ const SIGN_UP_INITIAL = {
 const EMPTY_OTP = ["", "", "", "", "", ""];
 
 function validateEmail(rawValue) {
-  const value = typeof rawValue === "string" ? rawValue.trim() : "";
-  if (!value) return "Email address is missing. Please enter your email.";
-  if (/\s/.test(value)) return "Email address cannot contain spaces.";
-  if (!value.includes("@")) return "Email is missing '@' (e.g. name@company.com).";
-  const parts = value.split("@");
-  if (parts.length > 2) return "Email cannot contain more than one '@'.";
-  const [localPart, domainPart] = parts;
-  if (!localPart) return "Email is missing the username before '@' (e.g. name@company.com).";
-  if (!domainPart) return "Email is missing the domain after '@' (e.g. company.com).";
-  if (!domainPart.includes(".")) return "Email domain is missing '.' and an extension (e.g. .com).";
-  const domainSegments = domainPart.split(".");
-  if (domainSegments.some((seg) => seg.length === 0)) {
-    return "Email domain is incomplete (e.g. company.com).";
-  }
-  const tld = domainSegments[domainSegments.length - 1];
-  if (tld.length < 2) return "Email domain extension is incomplete (e.g. .com, .in).";
-  return "";
+  return validateSharedEmail(rawValue);
 }
 
 function validateAuthField(mode, field, rawValue, allValues) {
   const value = typeof rawValue === "string" ? rawValue : "";
-  const trimmed = value.trim();
 
   switch (field) {
-    case "fullName": {
-      if (!trimmed) return "Full name is missing. Please enter your name.";
-      if (!/^[A-Za-z\s'.-]+$/.test(trimmed)) {
-        return "Invalid name. Use only letters, spaces, hyphens, or apostrophes.";
-      }
-      if (trimmed.length < 2) {
-        return `Name is too short (${trimmed.length} character). Enter at least 2 characters.`;
-      }
-      return "";
-    }
+    case "fullName":
+      return validateSharedName(value);
     case "email":
       return validateEmail(value);
     case "password": {
@@ -96,8 +75,8 @@ async function parseJsonSafe(response) {
 export default function AuthForm() {
   const router = useRouter();
   const toast = useToast();
-  const [mode, setMode] = useState("signin");
-  const [values, setValues] = useState(SIGN_IN_INITIAL);
+  const [mode, setMode] = useState("signup");
+  const [values, setValues] = useState(SIGN_UP_INITIAL);
   const [touched, setTouched] = useState({});
   const [errors, setErrors] = useState({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
@@ -281,6 +260,7 @@ export default function AuthForm() {
           fullName: values.fullName.trim(),
           email,
           password: values.password,
+          confirmPassword: values.confirmPassword,
         }),
       });
 
@@ -386,9 +366,15 @@ export default function AuthForm() {
       }
 
       if (data?.registrationToken) saveRegistrationJwt(data.registrationToken);
-      localStorage.setItem("hr_portal_user", JSON.stringify(pendingUser));
-      setStatusMessage("Email verified! Redirecting to Employee Registration...");
-      toast.success("Email Verified", "Account created and verified successfully.");
+      localStorage.setItem(
+        "hr_portal_user",
+        JSON.stringify(data?.user || pendingUser)
+      );
+      setStatusMessage("Email verified! Complete your profile to submit for Admin approval...");
+      toast.success(
+        "Email Verified",
+        "OTP verified! Complete your profile to submit your account for Admin approval."
+      );
       router.push("/employee-form");
     } catch {
       setOtpError("Network error while verifying OTP. Please try again.");
@@ -619,7 +605,7 @@ export default function AuthForm() {
             ? `Enter the 6-digit OTP sent to ${pendingUser.email}.`
             : mode === "signin"
             ? "Sign in with your email and password."
-            : "Register an employee account and verify your email with a 6-digit OTP."}
+            : "Register with your Gmail address, create your password, and verify via 6-digit OTP."}
         </p>
       </div>
 
@@ -661,7 +647,7 @@ export default function AuthForm() {
               <input
                 id="forgot-email"
                 type="email"
-                placeholder="you@company.com"
+                placeholder="your.name@gmail.com"
                 value={resetEmail}
                 onChange={(e) => {
                   setResetEmail(e.target.value);
@@ -868,7 +854,7 @@ export default function AuthForm() {
                 id="auth-fullName"
                 name="fullName"
                 type="text"
-                placeholder="e.g. Priya Sharma"
+                placeholder="Enter your full name"
                 value={values.fullName || ""}
                 onChange={(e) => handleChange("fullName", e.target.value)}
                 onBlur={() => handleBlur("fullName")}
@@ -893,7 +879,7 @@ export default function AuthForm() {
                 htmlFor="auth-email"
                 className="text-sm font-medium text-slate-700 dark:text-slate-200"
               >
-                Work Email <span className="text-rose-500">*</span>
+                Gmail / Email Address <span className="text-rose-500">*</span>
               </label>
               {isFieldValid("email") && (
                 <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
@@ -908,7 +894,7 @@ export default function AuthForm() {
               id="auth-email"
               name="email"
               type="email"
-              placeholder="you@company.com"
+              placeholder="your.name@gmail.com"
               value={values.email || ""}
               onChange={(e) => handleChange("email", e.target.value)}
               onBlur={() => handleBlur("email")}

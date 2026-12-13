@@ -6,7 +6,12 @@ import {
   verifyJwt,
 } from "@/lib/jwt";
 import prisma from "@/lib/prisma";
-import { getUserRole } from "@/lib/roles";
+import {
+  APPROVAL_STATUS,
+  getApprovalBlockMessage,
+  resolveApprovalStatus,
+} from "@/lib/approval";
+import { ROLES, getUserRole } from "@/lib/roles";
 
 // Step 1 of security: extract JWT from httpOnly cookie OR `Authorization: Bearer <token>`
 // header and verify its cryptographic signature & expiry.
@@ -97,6 +102,19 @@ export async function requireRole(request, allowedRoles) {
         { status: 403 }
       ),
     };
+  }
+
+  if (role === ROLES.EMPLOYEE) {
+    const approvalStatus = resolveApprovalStatus(user);
+    if (approvalStatus !== APPROVAL_STATUS.APPROVED) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: getApprovalBlockMessage(approvalStatus), approvalStatus },
+          { status: 403 }
+        ),
+      };
+    }
   }
 
   return { ok: true, user, role, token: auth.token, source: auth.source, payload: auth.payload };

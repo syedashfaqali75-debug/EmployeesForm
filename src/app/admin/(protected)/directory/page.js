@@ -30,6 +30,13 @@ const EMPTY_FORM = {
 const inputCls =
   "w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white";
 
+function formatRegistrationDate(raw) {
+  if (!raw) return "—";
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+}
+
 export default function AdminDirectoryPage() {
   const toast = useToast();
   const [employees, setEmployees] = useState([]);
@@ -38,6 +45,8 @@ export default function AdminDirectoryPage() {
 
   const [q, setQ] = useState("");
   const [deptFilter, setDeptFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [approvalBusyId, setApprovalBusyId] = useState("");
 
   const [mode, setMode] = useState(null); // null | "create" | "edit"
   const [selected, setSelected] = useState(null);
@@ -47,13 +56,43 @@ export default function AdminDirectoryPage() {
   const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  async function fetchEmployees(search = q, department = deptFilter) {
+  async function fetchEmployees(
+    search = q,
+    department = deptFilter,
+    approvalStatus = statusFilter
+  ) {
     const params = new URLSearchParams();
     if (search.trim()) params.set("q", search.trim());
     if (department) params.set("department", department);
+    if (approvalStatus) params.set("approvalStatus", approvalStatus);
     const res = await fetch(`/api/admin/employees?${params.toString()}`, { cache: "no-store" });
     const data = await res.json().catch(() => null);
     if (res.ok && data) setEmployees(data.employees || []);
+  }
+
+  async function handleApprovalDecision(emp, nextStatus) {
+    setApprovalBusyId(emp.id);
+    try {
+      const res = await fetch(`/api/admin/employees/${emp.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ approvalStatus: nextStatus }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        toast.error("Approval Update Failed", data?.error || "Could not update approval status.");
+        return;
+      }
+      toast.success(
+        nextStatus === "Approved" ? "Employee Approved" : "Registration Rejected",
+        data?.message || `${emp.name} marked as ${nextStatus}.`
+      );
+      await fetchEmployees();
+    } catch {
+      toast.error("Network Error", "Could not update approval status.");
+    } finally {
+      setApprovalBusyId("");
+    }
   }
 
   useEffect(() => {
@@ -172,17 +211,30 @@ export default function AdminDirectoryPage() {
     await fetchEmployees();
   }
 
+  const pendingApprovals = employees.filter((e) => e.approvalStatus === "Pending");
+  const activeOrgEmployees = employees.filter((e) => e.approvalStatus !== "Rejected");
+
   // Org Chart grouping: roots have no managerId or a managerId not matching any current employee
-  const empIdSet = new Set(employees.map((e) => e.employeeId));
-  const roots = employees.filter((e) => !e.managerId || !empIdSet.has(e.managerId));
+  const empIdSet = new Set(activeOrgEmployees.map((e) => e.employeeId));
+  const roots = activeOrgEmployees.filter((e) => !e.managerId || !empIdSet.has(e.managerId));
   const getDirectReports = (managerEmpId) =>
-    employees.filter((e) => e.managerId === managerEmpId && e.employeeId !== managerEmpId);
+    activeOrgEmployees.filter((e) => e.managerId === managerEmpId && e.employeeId !== managerEmpId);
+
+  const statusBadgeClass = (status) => {
+    if (status === "Pending") {
+      return "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/60 dark:text-amber-300";
+    }
+    if (status === "Rejected") {
+      return "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/60 dark:text-rose-300";
+    }
+    return "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/60 dark:text-emerald-300";
+  };
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Employee Directory & Org Chart"
-        subtitle="Add / Edit / Delete Employees and manage the Organization Chart."
+        subtitle="Approve or reject self-registered employees, add/edit/delete profiles, and manage the Organization Chart."
       >
         <button
           type="button"
@@ -192,6 +244,66 @@ export default function AdminDirectoryPage() {
           + Add Employee
         </button>
       </PageHeader>
+
+      {/* Pending Employee Registration Approvals */}
+      {pendingApprovals.length > 0 && (
+        <section className="rounded-3xl border border-amber-300/80 bg-amber-50/75 p-5 shadow-lg shadow-amber-900/5 dark:border-amber-900/70 dark:bg-amber-950/25">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-amber-950 dark:text-amber-200">
+                Pending Employee Registration Approvals ({pendingApprovals.length})
+              </h2>
+              <p className="text-xs text-amber-800/90 dark:text-amber-300/80">
+                These employees verified their email via OTP and are waiting for Admin approval before they can access their Employee Dashboard.
+              </p>
+            </div>
+          </div>
+          <div className="space-y-2.5">
+            {pendingApprovals.map((emp) => (
+              <div
+                key={emp.id}
+                className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-200 bg-white/95 p-4 sm:flex-row sm:items-center dark:border-amber-900/60 dark:bg-slate-900/90"
+              >
+                <div className="space-y-0.5 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-slate-900 dark:text-white">{emp.name}</span>
+                    <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300">
+                      {emp.employeeId}
+                    </span>
+                    <span className="rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                      Pending Approval
+                    </span>
+                  </div>
+                  <p className="text-slate-600 dark:text-slate-300">
+                    {emp.email} &middot; {emp.phone} &middot; {emp.department} ({emp.jobTitle})
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Gender: {emp.gender} &middot; Registered: {formatRegistrationDate(emp.createdAt)} &middot; Address: {emp.address}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={approvalBusyId === emp.id}
+                    onClick={() => handleApprovalDecision(emp, "Approved")}
+                    className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-500 disabled:opacity-60"
+                  >
+                    {approvalBusyId === emp.id ? "Updating..." : "Approve"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={approvalBusyId === emp.id}
+                    onClick={() => handleApprovalDecision(emp, "Rejected")}
+                    className="rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
+                  >
+                    Reject
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Add / Edit Employee Drawer */}
       {(mode === "create" || mode === "edit") && (
@@ -247,7 +359,7 @@ export default function AdminDirectoryPage() {
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                Phone *
+                Mobile Number (10 digits) *
               </label>
               <input
                 type="tel"
@@ -440,7 +552,7 @@ export default function AdminDirectoryPage() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          fetchEmployees(q, deptFilter);
+          fetchEmployees(q, deptFilter, statusFilter);
         }}
         className="grid grid-cols-1 gap-3 rounded-3xl border border-slate-200/85 bg-white/90 p-4 shadow-xs sm:grid-cols-12 dark:border-slate-800 dark:bg-slate-900/80"
       >
@@ -449,13 +561,13 @@ export default function AdminDirectoryPage() {
           placeholder="Search by name, Employee ID, email, or phone..."
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          className={`${inputCls} sm:col-span-7`}
+          className={`${inputCls} sm:col-span-5`}
         />
         <select
           value={deptFilter}
           onChange={(e) => {
             setDeptFilter(e.target.value);
-            fetchEmployees(q, e.target.value);
+            fetchEmployees(q, e.target.value, statusFilter);
           }}
           className={`${inputCls} sm:col-span-3`}
         >
@@ -465,6 +577,19 @@ export default function AdminDirectoryPage() {
               {d.name}
             </option>
           ))}
+        </select>
+        <select
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+            fetchEmployees(q, deptFilter, e.target.value);
+          }}
+          className={`${inputCls} sm:col-span-2`}
+        >
+          <option value="">All Statuses</option>
+          <option value="Pending">Pending</option>
+          <option value="Approved">Approved</option>
+          <option value="Rejected">Rejected</option>
         </select>
         <button
           type="submit"
@@ -486,9 +611,11 @@ export default function AdminDirectoryPage() {
               <tr>
                 <th className="px-4 py-3 font-semibold">ID</th>
                 <th className="px-4 py-3 font-semibold">Name</th>
+                <th className="px-4 py-3 font-semibold">Approval</th>
                 <th className="px-4 py-3 font-semibold">Department &amp; Role</th>
                 <th className="px-4 py-3 font-semibold">Reports To</th>
                 <th className="px-4 py-3 font-semibold">Contact</th>
+                <th className="px-4 py-3 font-semibold">Registered</th>
                 <th className="px-4 py-3 text-right font-semibold">Actions</th>
               </tr>
             </thead>
@@ -501,6 +628,15 @@ export default function AdminDirectoryPage() {
                   <td className="px-4 py-3 font-semibold text-slate-900 dark:text-white">
                     {emp.name}
                   </td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusBadgeClass(
+                        emp.approvalStatus || "Approved"
+                      )}`}
+                    >
+                      {emp.approvalStatus || "Approved"}
+                    </span>
+                  </td>
                   <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
                     {emp.department} &middot; {emp.jobTitle}
                   </td>
@@ -510,8 +646,31 @@ export default function AdminDirectoryPage() {
                   <td className="px-4 py-3 text-slate-600 dark:text-slate-400">
                     {emp.email} &middot; {emp.phone}
                   </td>
+                  <td className="px-4 py-3 whitespace-nowrap text-slate-500 dark:text-slate-400">
+                    {formatRegistrationDate(emp.createdAt)}
+                  </td>
                   <td className="px-4 py-3 text-right">
-                    <div className="inline-flex gap-1.5">
+                    <div className="inline-flex flex-wrap justify-end gap-1.5">
+                      {emp.approvalStatus !== "Approved" && (
+                        <button
+                          type="button"
+                          disabled={approvalBusyId === emp.id}
+                          onClick={() => handleApprovalDecision(emp, "Approved")}
+                          className="rounded-lg bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-60 dark:bg-emerald-950/70 dark:text-emerald-300"
+                        >
+                          Approve
+                        </button>
+                      )}
+                      {emp.approvalStatus === "Pending" && (
+                        <button
+                          type="button"
+                          disabled={approvalBusyId === emp.id}
+                          onClick={() => handleApprovalDecision(emp, "Rejected")}
+                          className="rounded-lg bg-amber-50 px-2.5 py-1 font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-60 dark:bg-amber-950/70 dark:text-amber-300"
+                        >
+                          Reject
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => openEdit(emp)}
