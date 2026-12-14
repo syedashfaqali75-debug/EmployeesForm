@@ -41,8 +41,15 @@ export async function GET(request) {
     const policyQuotas = { ...DEFAULT_LEAVE_POLICIES, ...(savedPolicies || {}) };
 
     const used = {};
+    let pendingCount = 0;
     for (const req of requests) {
-      if (req.status !== "Rejected" && String(req.startDate || "").startsWith(currentYear)) {
+      if (req.status === "Pending") pendingCount += 1;
+      // Only Approved paid leaves deduct from annual leave balance; Pending/Rejected/Cancelled/Unpaid do not.
+      if (
+        req.status === "Approved" &&
+        req.leaveType !== "Unpaid Leave" &&
+        String(req.startDate || "").startsWith(currentYear)
+      ) {
         used[req.leaveType] = (used[req.leaveType] || 0) + (Number(req.days) || 0);
       }
     }
@@ -51,10 +58,32 @@ export async function GET(request) {
       type,
       total,
       used: used[type] || 0,
-      remaining: Math.max(0, total - (used[type] || 0)),
+      remaining: type === "Unpaid Leave" ? 0 : Math.max(0, total - (used[type] || 0)),
     }));
 
-    return NextResponse.json({ requests, balances });
+    const paidBalances = balances.filter((b) => b.type !== "Unpaid Leave");
+    const summary = {
+      totalAllocated: paidBalances.reduce((sum, b) => sum + b.total, 0),
+      totalUsed: paidBalances.reduce((sum, b) => sum + b.used, 0),
+      totalRemaining: paidBalances.reduce((sum, b) => sum + b.remaining, 0),
+      pendingCount,
+    };
+
+    const notifications = requests
+      .filter((r) => r.status === "Approved" || r.status === "Rejected")
+      .slice(0, 10)
+      .map((r) => ({
+        id: r.id,
+        leaveType: r.leaveType,
+        status: r.status,
+        startDate: r.startDate,
+        endDate: r.endDate,
+        adminNote: r.adminNote || "",
+        reviewedBy: r.reviewedBy || "HR / Admin",
+        updatedAt: r.updatedAt,
+      }));
+
+    return NextResponse.json({ requests, balances, summary, notifications });
   } catch (error) {
     console.error("Employee leaves GET error:", error);
     return NextResponse.json({ error: "Failed to load leaves." }, { status: 500 });
@@ -95,6 +124,25 @@ export async function POST(request) {
 
     const { startDate, endDate, days } = dateCheck;
 
+    // Prevent overlapping leave applications for the same leave type
+    const overlapping = await prisma.leaveRequest.findFirst({
+      where: {
+        email,
+        leaveType,
+        status: { in: ["Pending", "Approved"] },
+        startDate: { lte: endDate },
+        endDate: { gte: startDate },
+      },
+    });
+    if (overlapping) {
+      return NextResponse.json(
+        {
+          error: `You already have a ${overlapping.status.toLowerCase()} ${leaveType} request (${overlapping.startDate} to ${overlapping.endDate}) overlapping these dates.`,
+        },
+        { status: 409 }
+      );
+    }
+
     const created = await prisma.leaveRequest.create({
       data: {
         email,
@@ -118,5 +166,51 @@ export async function POST(request) {
   } catch (error) {
     console.error("Employee leaves POST error:", error);
     return NextResponse.json({ error: "Failed to submit leave request." }, { status: 500 });
+  }
+}
+
+// PATCH /api/employee/leaves  { leaveId, action: "cancel" } -> cancel own Pending leave
+export async function PATCH(request) {
+  try {
+    const guard = await requireRole(request, [ROLES.EMPLOYEE]);
+    if (!guard.ok) return guard.response;
+
+    const email = guard.user.email.toLowerCase();
+    const body = (await request.json().catch(() => null)) || {};
+    const leaveId = str(body.leaveId);
+    if (!leaveId) {
+      return NextResponse.json({ error: "Leave ID is required." }, { status: 400 });
+    }
+
+    const leave = await prisma.leaveRequest.findUnique({ where: { id: leaveId } });
+    if (!leave) {
+      return NextResponse.json({ error: "Leave request not found." }, { status: 404 });
+    }
+    if (leave.email.toLowerCase() !== email) {
+      return NextResponse.json(
+        { error: "Forbidden. You can only cancel your own leave requests." },
+        { status: 403 }
+      );
+    }
+    if (leave.status !== "Pending") {
+      return NextResponse.json(
+        { error: `Only Pending leave requests can be cancelled (current status: ${leave.status}).` },
+        { status: 400 }
+      );
+    }
+
+    const updated = await prisma.leaveRequest.update({
+      where: { id: leave.id },
+      data: { status: "Cancelled", adminNote: "Cancelled by employee" },
+    });
+
+    return NextResponse.json({
+      success: true,
+      message: "Leave request cancelled.",
+      leave: updated,
+    });
+  } catch (error) {
+    console.error("Employee leaves PATCH error:", error);
+    return NextResponse.json({ error: "Failed to cancel leave request." }, { status: 500 });
   }
 }

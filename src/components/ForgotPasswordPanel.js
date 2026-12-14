@@ -89,11 +89,13 @@ export default function ForgotPasswordPanel({ initialEmail = "", audience, onBac
     const pwError = validatePassword(newPassword);
     if (pwError) {
       setError(pwError);
+      toast.error("Invalid Password", pwError);
       return;
     }
 
     if (newPassword !== confirmPassword) {
       setError("Passwords do not match.");
+      toast.error("Mismatch", "Passwords do not match.");
       return;
     }
 

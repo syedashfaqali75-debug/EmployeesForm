@@ -34,7 +34,7 @@ export function resolveApprovalStatus(user) {
 
 export function getApprovalBlockMessage(status) {
   if (status === APPROVAL_STATUS.PENDING) {
-    return "Your registration request is pending Admin approval. You can log in once Admin approves your account.";
+    return "Your registration has been submitted successfully. Waiting for HR approval.";
   }
   if (status === APPROVAL_STATUS.REJECTED) {
     return "Your registration request was rejected by Admin. Please contact HR for assistance.";

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import PageHeader from "@/components/PageHeader";
 
 const HR_MODULES = [
@@ -70,12 +71,76 @@ const HR_MODULES = [
 ];
 
 export default function AdminHrModulesPage() {
+  const [stats, setStats] = useState({
+    totalEmployees: 0,
+    pendingRegistrations: 0,
+    pendingRequests: 0,
+    approvedRequests: 0,
+    rejectedRequests: 0,
+  });
+
+  useEffect(() => {
+    let active = true;
+    async function loadStats() {
+      try {
+        const [empRes, leaveRes, expRes] = await Promise.all([
+          fetch("/api/admin/employees", { cache: "no-store" }),
+          fetch("/api/admin/leaves", { cache: "no-store" }),
+          fetch("/api/admin/travel-expense", { cache: "no-store" }),
+        ]);
+        const [empData, leaveData, expData] = await Promise.all([
+          empRes.json().catch(() => null),
+          leaveRes.json().catch(() => null),
+          expRes.json().catch(() => null),
+        ]);
+        if (!active) return;
+        const emps = empData?.employees || [];
+        const leaves = leaveData?.leaves || [];
+        const claims = expData?.claims || [];
+        const allReqs = [...leaves, ...claims];
+        setStats({
+          totalEmployees: emps.length,
+          pendingRegistrations: emps.filter((e) => e.approvalStatus === "Pending").length,
+          pendingRequests: allReqs.filter((r) => ["Pending", "Submitted"].includes(r.status)).length,
+          approvedRequests: allReqs.filter((r) => ["Approved", "Reimbursed"].includes(r.status)).length,
+          rejectedRequests: allReqs.filter((r) => r.status === "Rejected").length,
+        });
+      } catch {
+        // optional summary
+      }
+    }
+    loadStats();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Admin / HR Portal Modules"
+        title="HR / Admin Dashboard"
         subtitle="Admin and HR management modules for leaves, attendance & shifts, payroll, travel & expenses, performance KPIs, training, rewards, employee directory & org chart, and service desk tickets."
       />
+
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        {[
+          { label: "Total Employees", value: stats.totalEmployees, tone: "text-indigo-600 dark:text-indigo-400" },
+          { label: "Pending Registrations", value: stats.pendingRegistrations, tone: "text-amber-600 dark:text-amber-400" },
+          { label: "Pending Requests", value: stats.pendingRequests, tone: "text-sky-600 dark:text-sky-400" },
+          { label: "Approved Requests", value: stats.approvedRequests, tone: "text-emerald-600 dark:text-emerald-400" },
+          { label: "Rejected Requests", value: stats.rejectedRequests, tone: "text-rose-600 dark:text-rose-400" },
+        ].map((s) => (
+          <div
+            key={s.label}
+            className="rounded-2xl border border-slate-200/85 bg-white/90 p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/80"
+          >
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              {s.label}
+            </p>
+            <p className={`mt-1 text-2xl font-extrabold ${s.tone}`}>{s.value}</p>
+          </div>
+        ))}
+      </section>
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {HR_MODULES.map((m) => (

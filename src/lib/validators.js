@@ -48,9 +48,11 @@ export function validateEmail(raw) {
 export function validatePassword(raw) {
   const value = typeof raw === "string" ? raw : "";
   if (!value) return "Password is required.";
+  if (/\s/.test(value)) return "Password cannot contain spaces.";
   if (value.length < 8) return `Password needs ${8 - value.length} more character(s) (minimum 8).`;
-  if (!/[A-Za-z]/.test(value)) return "Password must include at least one letter.";
-  if (!/\d/.test(value)) return "Password must include at least one number.";
+  if (!/[A-Z]/.test(value)) return "Password must include at least one uppercase letter (A–Z).";
+  if (!/[a-z]/.test(value)) return "Password must include at least one lowercase letter (a–z).";
+  if (!/\d/.test(value)) return "Password must include at least one number (0–9).";
   return "";
 }
 

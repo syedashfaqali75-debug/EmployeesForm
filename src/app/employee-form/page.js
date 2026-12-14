@@ -6,8 +6,8 @@ import { generateNextEmployeeId } from "@/lib/employeeId";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Employee Registration | EmployeesForm",
-  description: "Register a new employee with full field validation.",
+  title: "Employee Registration | EmployeeForm",
+  description: "Register a new employee on EmployeeForm with full field validation.",
 };
 
 export default async function EmployeeFormPage() {
@@ -33,7 +33,7 @@ export default async function EmployeeFormPage() {
               EF
             </span>
             <span className="text-sm font-semibold tracking-tight text-slate-900 dark:text-white">
-              EmployeesForm
+              EmployeeForm
             </span>
           </div>
 

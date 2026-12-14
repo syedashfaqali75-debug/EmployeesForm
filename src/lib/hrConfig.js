@@ -27,6 +27,8 @@ export const DEFAULT_LEAVE_POLICIES = {
   "Casual Leave": 12,
   "Sick Leave": 10,
   "Earned Leave": 15,
+  "Personal Leave": 5,
+  "Unpaid Leave": 0,
   "Comp-off": 10,
   WFH: 12,
 };

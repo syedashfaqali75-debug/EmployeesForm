@@ -25,7 +25,7 @@ export default function AuthLayout({ children, wide = false }) {
               EF
             </span>
             <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-white">
-              EmployeesForm
+              EmployeeForm
             </span>
           </Link>
           <ThemeToggle />
@@ -34,7 +34,7 @@ export default function AuthLayout({ children, wide = false }) {
         <div className="my-auto flex w-full justify-center py-10">{children}</div>
 
         <footer className="border-t border-slate-200/70 pt-5 text-center text-xs text-slate-500 dark:border-slate-800/80">
-          EmployeesForm &middot; Employee Management System
+          Powered by EmployeeForm &bull; Secure &amp; Reliable.
         </footer>
       </main>
     </div>

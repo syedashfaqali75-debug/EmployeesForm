@@ -71,12 +71,21 @@ export default function AdminDirectoryPage() {
   }
 
   async function handleApprovalDecision(emp, nextStatus) {
+    let rejectionReason = "";
+    if (nextStatus === "Rejected") {
+      const reason = window.prompt(
+        `Optional rejection reason for ${emp.name} (${emp.employeeId}):`,
+        ""
+      );
+      if (reason === null) return;
+      rejectionReason = reason.trim();
+    }
     setApprovalBusyId(emp.id);
     try {
       const res = await fetch(`/api/admin/employees/${emp.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ approvalStatus: nextStatus }),
+        body: JSON.stringify({ approvalStatus: nextStatus, rejectionReason }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) {

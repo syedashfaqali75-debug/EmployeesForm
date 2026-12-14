@@ -3,40 +3,58 @@
 import { useEffect, useState } from "react";
 import PageHeader from "@/components/PageHeader";
 import { useToast } from "@/components/ToastProvider";
-import { getTodayDateString, validateLeaveDates } from "@/lib/validators";
+import { getTodayDateString, parseCalendarDate } from "@/lib/validators";
 
-const LEAVE_TYPES = ["Casual Leave", "Sick Leave", "Earned Leave", "Comp-off", "WFH"];
+const LEAVE_TYPES = [
+  "Casual Leave",
+  "Sick Leave",
+  "Earned Leave",
+  "Personal Leave",
+  "Unpaid Leave",
+  "Comp-off",
+  "WFH",
+];
 
-function fieldClass(hasError) {
-  return [
-    "w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none dark:bg-slate-950 dark:text-white",
-    hasError
-      ? "border-rose-500 focus:border-rose-500 dark:border-rose-500"
-      : "border-slate-200 focus:border-indigo-500 dark:border-slate-700",
-  ].join(" ");
-}
+const inputCls =
+  "w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white";
 
 export default function EmployeeLeavesPage() {
   const toast = useToast();
-  const [balances, setBalances] = useState([]);
+  const [today] = useState(() => getTodayDateString());
   const [requests, setRequests] = useState([]);
+  const [balances, setBalances] = useState([]);
+  const [summary, setSummary] = useState({
+    totalAllocated: 0,
+    totalUsed: 0,
+    totalRemaining: 0,
+    pendingCount: 0,
+  });
+  const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
-  const [todayIso] = useState(() => getTodayDateString());
-  const [leaveType, setLeaveType] = useState("Casual Leave");
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-  const [reason, setReason] = useState("");
-  const [formErrors, setFormErrors] = useState({});
+  // Filters
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [typeFilter, setTypeFilter] = useState("All");
+  const [dateFilter, setDateFilter] = useState("");
 
-  async function refresh() {
+  const [form, setForm] = useState({
+    leaveType: "Casual Leave",
+    startDate: today,
+    endDate: today,
+    reason: "",
+  });
+
+  async function load() {
     const res = await fetch("/api/employee/leaves", { cache: "no-store" });
     const data = await res.json().catch(() => null);
     if (res.ok && data) {
-      setBalances(data.balances || []);
       setRequests(data.requests || []);
+      setBalances(data.balances || []);
+      if (data.summary) setSummary(data.summary);
+      setNotifications(data.notifications || []);
     }
+    setLoading(false);
   }
 
   useEffect(() => {
@@ -46,8 +64,10 @@ export default function EmployeeLeavesPage() {
       const data = await res.json().catch(() => null);
       if (!active) return;
       if (res.ok && data) {
-        setBalances(data.balances || []);
         setRequests(data.requests || []);
+        setBalances(data.balances || []);
+        if (data.summary) setSummary(data.summary);
+        setNotifications(data.notifications || []);
       }
       setLoading(false);
     }
@@ -57,268 +77,341 @@ export default function EmployeeLeavesPage() {
     };
   }, []);
 
-  function runDateCheck(nextStart, nextEnd) {
-    const currentToday = getTodayDateString();
-    const nextErrors = { ...formErrors };
-    delete nextErrors.startDate;
-    delete nextErrors.endDate;
-
-    if (nextStart && nextStart < currentToday) {
-      nextErrors.startDate = `Start date (${nextStart}) cannot be in the past. Select today (${currentToday}) or a future date.`;
-    }
-    if (nextEnd && nextEnd < currentToday) {
-      nextErrors.endDate = `End date (${nextEnd}) cannot be in the past. Select today (${currentToday}) or a future date.`;
-    }
-    if (!nextErrors.startDate && !nextErrors.endDate && nextStart && nextEnd) {
-      const result = validateLeaveDates(nextStart, nextEnd, { todayIso: currentToday });
-      if (!result.valid) {
-        Object.assign(nextErrors, result.errors);
-      }
-    }
-    setFormErrors(nextErrors);
-  }
-
-  function handleStartDateChange(value) {
-    setStartDate(value);
-    const adjustedEnd = endDate && value && endDate < value ? value : endDate;
-    if (adjustedEnd !== endDate) setEndDate(adjustedEnd);
-    runDateCheck(value, adjustedEnd);
-  }
-
-  function handleEndDateChange(value) {
-    setEndDate(value);
-    runDateCheck(startDate, value);
-  }
+  const parsedStart = parseCalendarDate(form.startDate);
+  const parsedEnd = parseCalendarDate(form.endDate);
+  const calculatedDays =
+    parsedStart && parsedEnd && parsedEnd.epochDays >= parsedStart.epochDays
+      ? parsedEnd.epochDays - parsedStart.epochDays + 1
+      : 0;
 
   async function handleSubmit(e) {
     e.preventDefault();
-    const currentToday = getTodayDateString();
-    const dateCheck = validateLeaveDates(startDate, endDate, { todayIso: currentToday });
-    const nextErrors = { ...dateCheck.errors };
-
-    if (!reason.trim() || reason.trim().length < 5) {
-      nextErrors.reason = "Reason must be at least 5 characters.";
+    if (!form.startDate || !form.endDate) {
+      toast.error("Invalid Dates", "Please select both start date and end date.");
+      return;
     }
-
-    setFormErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) {
-      const firstMsg = nextErrors.startDate || nextErrors.endDate || nextErrors.reason;
-      toast.error("Invalid Leave Application", firstMsg);
+    if (form.startDate < today || form.endDate < today) {
+      toast.error(
+        "Past Dates Not Allowed",
+        `You cannot apply for leave in the past. Please select ${today} or a future date.`
+      );
+      return;
+    }
+    if (form.endDate < form.startDate) {
+      toast.error("Invalid Date Range", "End date cannot be earlier than start date.");
+      return;
+    }
+    if (!form.reason || form.reason.trim().length < 5) {
+      toast.error("Invalid Reason", "Please enter a reason (at least 5 characters).");
       return;
     }
 
-    const clientTz =
-      (typeof Intl !== "undefined" && Intl.DateTimeFormat().resolvedOptions().timeZone) || "";
-
     setBusy(true);
     try {
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       const res = await fetch("/api/employee/leaves", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(clientTz ? { "x-timezone": clientTz } : {}),
-        },
-        body: JSON.stringify({
-          leaveType,
-          startDate: dateCheck.startDate,
-          endDate: dateCheck.endDate,
-          reason: reason.trim(),
-          timeZone: clientTz || undefined,
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...form, timeZone }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
-        if (data?.errors) setFormErrors(data.errors);
         toast.error("Leave Request Error", data?.error || "Could not submit leave.");
         return;
       }
-      toast.success("Request Sent", data.message);
-      setStartDate("");
-      setEndDate("");
-      setReason("");
-      setFormErrors({});
-      await refresh();
+      toast.success("Leave Submitted", data.message);
+      setForm({ leaveType: form.leaveType, startDate: today, endDate: today, reason: "" });
+      await load();
     } finally {
       setBusy(false);
     }
   }
 
-  const endDateMin = startDate && startDate > todayIso ? startDate : todayIso;
+  async function handleCancel(leaveId) {
+    if (!window.confirm("Cancel this pending leave request?")) return;
+    const res = await fetch("/api/employee/leaves", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ leaveId, action: "cancel" }),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      toast.error("Cancel Failed", data?.error || "Could not cancel leave request.");
+      return;
+    }
+    toast.success("Cancelled", data.message);
+    await load();
+  }
+
+  const filteredRequests = requests.filter((r) => {
+    if (statusFilter !== "All" && r.status !== statusFilter) return false;
+    if (typeFilter !== "All" && r.leaveType !== typeFilter) return false;
+    if (dateFilter && !(r.startDate <= dateFilter && r.endDate >= dateFilter)) return false;
+    return true;
+  });
+
+  const badgeCls = (status) => {
+    if (status === "Approved")
+      return "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300";
+    if (status === "Rejected")
+      return "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300";
+    if (status === "Cancelled")
+      return "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300";
+    return "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300";
+  };
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Leave Management"
-        subtitle="Apply Leave, check Leave Balance, and track Leave Status."
+        title="My Leave Management"
+        subtitle="Apply for leave, track balances, manage pending requests, and view HR/Admin remarks."
       />
 
-      {/* Leave Balance */}
-      <section>
-        <h2 className="mb-3 text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-          Leave Balance
-        </h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-          {balances.map((b) => (
-            <div
-              key={b.type}
-              className="rounded-2xl border border-slate-200/85 bg-white/90 p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900/80"
-            >
-              <p className="text-xs font-medium text-slate-500">{b.type}</p>
-              <p className="mt-1 text-2xl font-bold text-indigo-600 dark:text-indigo-400">
-                {b.remaining}
-              </p>
-              <p className="text-[11px] text-slate-400">
-                {b.used} used of {b.total}
-              </p>
-            </div>
-          ))}
+      {/* Summary Balance Cards */}
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-2xl border border-slate-200/85 bg-white/90 p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/80">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            Total Allocated
+          </p>
+          <p className="mt-1 text-2xl font-extrabold text-indigo-600 dark:text-indigo-400">
+            {summary.totalAllocated}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-slate-200/85 bg-white/90 p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/80">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            Used Leaves
+          </p>
+          <p className="mt-1 text-2xl font-extrabold text-rose-600 dark:text-rose-400">
+            {summary.totalUsed}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-slate-200/85 bg-white/90 p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/80">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            Remaining Leaves
+          </p>
+          <p className="mt-1 text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">
+            {summary.totalRemaining}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-slate-200/85 bg-white/90 p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/80">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            Pending Requests
+          </p>
+          <p className="mt-1 text-2xl font-extrabold text-amber-600 dark:text-amber-400">
+            {summary.pendingCount}
+          </p>
         </div>
       </section>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Apply Leave */}
-        <form
-          onSubmit={handleSubmit}
-          noValidate
-          className="space-y-4 rounded-3xl border border-slate-200/85 bg-white/90 p-6 shadow-xl shadow-slate-900/5 lg:col-span-5 dark:border-slate-800 dark:bg-slate-900/80"
-        >
-          <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Apply Leave</h2>
-
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-              Leave Type
-            </label>
-            <select
-              value={leaveType}
-              onChange={(e) => setLeaveType(e.target.value)}
-              className={fieldClass(false)}
-            >
-              {LEAVE_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                Start Date *
-              </label>
-              <input
-                type="date"
-                min={todayIso}
-                value={startDate}
-                onChange={(e) => handleStartDateChange(e.target.value)}
-                aria-invalid={Boolean(formErrors.startDate)}
-                className={fieldClass(Boolean(formErrors.startDate))}
-              />
-              {formErrors.startDate && (
-                <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">
-                  {formErrors.startDate}
-                </p>
-              )}
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                End Date *
-              </label>
-              <input
-                type="date"
-                min={endDateMin}
-                value={endDate}
-                onChange={(e) => handleEndDateChange(e.target.value)}
-                aria-invalid={Boolean(formErrors.endDate)}
-                className={fieldClass(Boolean(formErrors.endDate))}
-              />
-              {formErrors.endDate && (
-                <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">
-                  {formErrors.endDate}
-                </p>
-              )}
-            </div>
-          </div>
-
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            Past dates are disabled. You can apply starting from today ({todayIso}) onward.
-          </p>
-
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-              Reason *
-            </label>
-            <textarea
-              rows={3}
-              value={reason}
-              onChange={(e) => {
-                const v = e.target.value;
-                setReason(v);
-                if (formErrors.reason && v.trim().length >= 5) {
-                  setFormErrors((prev) => {
-                    const next = { ...prev };
-                    delete next.reason;
-                    return next;
-                  });
-                }
-              }}
-              aria-invalid={Boolean(formErrors.reason)}
-              placeholder="Explain the reason for your leave..."
-              className={fieldClass(Boolean(formErrors.reason))}
-            />
-            {formErrors.reason && (
-              <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">
-                {formErrors.reason}
-              </p>
-            )}
-          </div>
-
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 py-2.5 text-xs font-semibold text-white disabled:opacity-60"
+      {/* Per-Type Leave Balance */}
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+        {balances.map((b) => (
+          <div
+            key={b.type}
+            className="rounded-2xl border border-slate-200/85 bg-white/90 p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80"
           >
-            {busy ? "Submitting..." : "Apply Leave"}
-          </button>
-        </form>
+            <p className="truncate text-xs font-semibold text-slate-500 dark:text-slate-400">
+              {b.type}
+            </p>
+            <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
+              {b.type === "Unpaid Leave" ? "Unpaid" : b.remaining}
+              {b.type !== "Unpaid Leave" && (
+                <span className="ml-1 text-xs font-normal text-slate-400">/ {b.total}</span>
+              )}
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-500">{b.used} approved</p>
+          </div>
+        ))}
+      </section>
 
-        {/* Leave Status */}
-        <section className="rounded-3xl border border-slate-200/85 bg-white/90 p-6 shadow-xl shadow-slate-900/5 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900/80">
-          <h2 className="mb-4 text-lg font-semibold text-slate-900 dark:text-white">
-            Leave Status ({requests.length})
+      {/* Notifications from HR/Admin */}
+      {notifications.length > 0 && (
+        <section className="rounded-3xl border border-indigo-200/80 bg-indigo-50/70 p-4 dark:border-indigo-900/60 dark:bg-indigo-950/30">
+          <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-indigo-800 dark:text-indigo-300">
+            Recent Leave Updates &amp; HR Remarks
           </h2>
+          <div className="space-y-1.5 text-xs">
+            {notifications.slice(0, 3).map((n) => (
+              <div
+                key={n.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/80 px-3 py-2 dark:bg-slate-900/70"
+              >
+                <span>
+                  <strong className={n.status === "Approved" ? "text-emerald-600" : "text-rose-600"}>
+                    {n.status}
+                  </strong>{" "}
+                  &middot; {n.leaveType} ({n.startDate} to {n.endDate})
+                  {n.adminNote ? ` — "${n.adminNote}"` : ""}
+                </span>
+                <span className="text-[11px] text-slate-500">By {n.reviewedBy}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Apply Leave Form */}
+        <section className="rounded-3xl border border-slate-200/85 bg-white/90 p-6 shadow-xl shadow-slate-900/5 lg:col-span-5 dark:border-slate-800 dark:bg-slate-900/80">
+          <h2 className="mb-4 text-lg font-semibold text-slate-900 dark:text-white">Apply Leave</h2>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                Leave Type
+              </label>
+              <select
+                value={form.leaveType}
+                onChange={(e) => setForm((p) => ({ ...p, leaveType: e.target.value }))}
+                className={inputCls}
+              >
+                {LEAVE_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                  Start Date *
+                </label>
+                <input
+                  type="date"
+                  min={today}
+                  value={form.startDate}
+                  onChange={(e) => {
+                    const nextStart = e.target.value;
+                    setForm((p) => ({
+                      ...p,
+                      startDate: nextStart,
+                      endDate: p.endDate && p.endDate < nextStart ? nextStart : p.endDate,
+                    }));
+                  }}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                  End Date *
+                </label>
+                <input
+                  type="date"
+                  min={form.startDate && form.startDate >= today ? form.startDate : today}
+                  value={form.endDate}
+                  onChange={(e) => setForm((p) => ({ ...p, endDate: e.target.value }))}
+                  className={inputCls}
+                />
+              </div>
+            </div>
+            <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2 text-xs dark:bg-slate-950/60">
+              <span className="text-slate-500">Calculated Leave Days:</span>
+              <span className="font-bold text-indigo-600 dark:text-indigo-400">
+                {calculatedDays} {calculatedDays === 1 ? "day" : "days"}
+              </span>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                Reason *
+              </label>
+              <textarea
+                rows={3}
+                placeholder="Reason for leave..."
+                value={form.reason}
+                onChange={(e) => setForm((p) => ({ ...p, reason: e.target.value }))}
+                className={inputCls}
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-60"
+            >
+              {busy ? "Submitting..." : "Submit Leave Request"}
+            </button>
+          </form>
+        </section>
+
+        {/* Leave History & Filters */}
+        <section className="rounded-3xl border border-slate-200/85 bg-white/90 p-6 shadow-xl shadow-slate-900/5 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900/80">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
+              Leave History ({filteredRequests.length})
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+              >
+                <option value="All">All Statuses</option>
+                <option value="Pending">Pending</option>
+                <option value="Approved">Approved</option>
+                <option value="Rejected">Rejected</option>
+                <option value="Cancelled">Cancelled</option>
+              </select>
+              <select
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+              >
+                <option value="All">All Types</option>
+                {LEAVE_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="date"
+                value={dateFilter}
+                onChange={(e) => setDateFilter(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+              />
+            </div>
+          </div>
+
           {loading ? (
-            <p className="text-xs text-slate-500">Loading leave status...</p>
-          ) : requests.length === 0 ? (
-            <p className="text-xs text-slate-500">You have not applied for any leaves yet.</p>
+            <p className="text-xs text-slate-500">Loading leave requests...</p>
+          ) : filteredRequests.length === 0 ? (
+            <p className="text-xs text-slate-500">No leave requests match your filters.</p>
           ) : (
             <div className="space-y-3">
-              {requests.map((r) => (
+              {filteredRequests.map((r) => (
                 <div
                   key={r.id}
-                  className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4 text-xs dark:border-slate-800 dark:bg-slate-950/50"
+                  className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-semibold text-slate-900 dark:text-white">
+                    <p className="text-sm font-bold text-slate-900 dark:text-white">
                       {r.leaveType} &middot; {r.startDate} to {r.endDate} ({r.days}{" "}
                       {r.days === 1 ? "day" : "days"})
                     </p>
-                    <span
-                      className={`rounded-full px-3 py-1 font-bold ${
-                        r.status === "Approved"
-                          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
-                          : r.status === "Rejected"
-                          ? "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
-                          : "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
-                      }`}
-                    >
-                      {r.status}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badgeCls(
+                          r.status
+                        )}`}
+                      >
+                        {r.status}
+                      </span>
+                      {r.status === "Pending" && (
+                        <button
+                          type="button"
+                          onClick={() => handleCancel(r.id)}
+                          className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <p className="mt-1 text-slate-500 dark:text-slate-400">Reason: {r.reason}</p>
+                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                    Reason: {r.reason}
+                  </p>
                   {r.adminNote && (
-                    <p className="mt-1 font-medium text-indigo-600 dark:text-indigo-400">
-                      Admin Note ({r.reviewedBy || "Admin"}): {r.adminNote}
+                    <p className="mt-1 text-xs font-medium text-indigo-700 dark:text-indigo-300">
+                      HR Remarks: {r.adminNote}
                     </p>
                   )}
                 </div>

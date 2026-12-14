@@ -97,7 +97,7 @@ export default function AppShell({
             </span>
             <div>
               <span className="block text-sm font-bold tracking-tight text-slate-900 dark:text-white">
-                EmployeesForm
+                EmployeeForm
               </span>
               <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">
                 {portal} Portal

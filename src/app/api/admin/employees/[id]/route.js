@@ -216,6 +216,7 @@ export async function PATCH(request, { params }) {
 
     const body = (await request.json().catch(() => null)) || {};
     const approvalStatus = str(body.approvalStatus);
+    const rejectionReason = str(body.rejectionReason);
     const validStatuses = [
       APPROVAL_STATUS.APPROVED,
       APPROVAL_STATUS.REJECTED,
@@ -253,14 +254,38 @@ export async function PATCH(request, { params }) {
 
     await syncMongoApprovalStatus(email, approvalStatus);
 
+    if (approvalStatus === APPROVAL_STATUS.REJECTED && rejectionReason) {
+      try {
+        await prisma.$runCommandRaw({
+          update: "employees",
+          updates: [
+            {
+              q: { email },
+              u: {
+                $set: {
+                  rejectionReason,
+                  reviewedBy: guard.user.email,
+                  reviewedAt: new Date(),
+                },
+              },
+              multi: true,
+            },
+          ],
+        });
+      } catch {
+        // non-fatal metadata update
+      }
+    }
+
     return NextResponse.json({
       success: true,
       approvalStatus,
+      rejectionReason: approvalStatus === APPROVAL_STATUS.REJECTED ? rejectionReason : "",
       message:
         approvalStatus === APPROVAL_STATUS.APPROVED
           ? `${employee.name} (${employee.employeeId}) approved! They can now log in to their Employee Dashboard.`
           : approvalStatus === APPROVAL_STATUS.REJECTED
-          ? `${employee.name} (${employee.employeeId}) registration rejected.`
+          ? `${employee.name} (${employee.employeeId}) registration rejected.${rejectionReason ? ` Reason: ${rejectionReason}` : ""}`
           : `${employee.name} (${employee.employeeId}) moved to Pending status.`,
       employee: serializeEmployee(employee, Boolean(updatedUser), approvalStatus),
     });

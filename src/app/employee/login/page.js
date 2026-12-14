@@ -4,8 +4,8 @@ import LoginCard from "@/components/LoginCard";
 import { getSessionUser } from "@/lib/session";
 
 export const metadata = {
-  title: "Employee Login | EmployeesForm",
-  description: "Employee sign in for EmployeesForm.",
+  title: "Employee Login | EmployeeForm",
+  description: "Employee sign in for EmployeeForm.",
 };
 
 export default async function EmployeeLoginPage() {

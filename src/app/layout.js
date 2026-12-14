@@ -13,8 +13,14 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata = {
-  title: "EmployeesForm | Employee Registration System",
-  description: "Employee registration and dashboard system with full field validation.",
+  title: "EmployeeForm",
+  description: "EmployeeForm — Employee registration, approval, and portal.",
+};
+
+export const viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }) {
