@@ -26,11 +26,30 @@ export default function AppShell({
 
   const [jwtOpen, setJwtOpen] = useState(false);
   const [jwtInfo, setJwtInfo] = useState(null);
+  const [activeHash, setActiveHash] = useState("");
 
-  const isActive = (item) =>
-    item.exact
-      ? pathname === item.href
-      : pathname === item.href || pathname.startsWith(`${item.href}/`);
+  useEffect(() => {
+    const syncHash = () => setActiveHash(window.location.hash || "");
+    syncHash();
+    window.addEventListener("hashchange", syncHash);
+    return () => window.removeEventListener("hashchange", syncHash);
+  }, [pathname]);
+
+  const isActive = (item) => {
+    const [basePath, itemHash] = item.href.split("#");
+    const hasMatchingHashSibling = navItems.some((other) => {
+      const [otherBase, otherHash] = other.href.split("#");
+      return otherHash && pathname === otherBase && activeHash === `#${otherHash}`;
+    });
+
+    if (itemHash) {
+      return pathname === basePath && activeHash === `#${itemHash}`;
+    }
+    if (hasMatchingHashSibling) return false;
+    return item.exact
+      ? pathname === basePath
+      : pathname === basePath || pathname.startsWith(`${basePath}/`);
+  };
 
   useEffect(() => {
     let active = true;
@@ -86,8 +105,8 @@ export default function AppShell({
         className="pointer-events-none absolute -top-40 left-1/2 h-[480px] w-[860px] -translate-x-1/2 rounded-full bg-gradient-to-tr from-indigo-500/15 via-violet-500/10 to-emerald-400/15 blur-3xl"
       />
 
-      <div className="relative mx-auto flex min-h-screen max-w-7xl flex-col px-4 py-6 sm:px-6 lg:px-8">
-        <header className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white/85 px-4 py-3 shadow-xs backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/85">
+      <div className="relative mx-auto flex min-h-screen max-w-7xl flex-col px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
+        <header className="mb-5 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-200/80 bg-white/85 px-3.5 py-3 shadow-xs backdrop-blur-xl sm:mb-6 sm:gap-3 sm:px-4 dark:border-slate-800 dark:bg-slate-900/85">
           <Link
             href={portal.toLowerCase().startsWith("admin") ? "/admin" : "/employee"}
             className="inline-flex shrink-0 items-center gap-2.5"
@@ -111,7 +130,7 @@ export default function AppShell({
             </div>
           )}
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-2.5">
             {showNotifications && <HrNotificationBell />}
             {/* JWT Active Session Badge & Inspector */}
             <div ref={jwtBoxRef} className="relative">
@@ -122,11 +141,12 @@ export default function AppShell({
                 className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/90 bg-emerald-50/90 px-2.5 py-1.5 text-[11px] font-bold text-emerald-700 shadow-xs transition-all hover:border-emerald-300 hover:bg-emerald-100/80 dark:border-emerald-900/70 dark:bg-emerald-950/60 dark:text-emerald-300"
               >
                 <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                <span>JWT Active</span>
+                <span className="sm:hidden">JWT</span>
+                <span className="hidden sm:inline">JWT Active</span>
               </button>
 
               {jwtOpen && (
-                <div className="absolute right-0 z-50 mt-2 w-72 rounded-2xl border border-slate-200 bg-white p-4 text-xs shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+                <div className="absolute right-0 z-50 mt-2 w-[min(18rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-4 text-xs shadow-2xl dark:border-slate-800 dark:bg-slate-900">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-2 dark:border-slate-800">
                     <span className="font-bold text-slate-900 dark:text-white">
                       JWT Session Verified
@@ -182,49 +202,113 @@ export default function AppShell({
           </div>
         </header>
 
-        <nav aria-label="Sections" className="mb-6 flex gap-2 overflow-x-auto pb-1 lg:hidden">
-          {navItems.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={[
-                "shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all",
-                isActive(item)
-                  ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-500/20"
-                  : "border border-slate-200/80 bg-white/85 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-300",
-              ].join(" ")}
-            >
-              {item.short}
-            </Link>
-          ))}
-        </nav>
+        {portal === "Employee" ? (
+          <>
+            {/* Employee Profile + Horizontal Right-Slide Tab Strip (matches reference) */}
+            <section className="mb-6 overflow-hidden rounded-3xl border border-slate-200/85 bg-white/95 shadow-xl shadow-slate-900/5 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90">
+              <div className="h-1 w-full bg-gradient-to-r from-indigo-500 via-blue-500 to-emerald-400" />
+              <div className="p-4 sm:p-5">
+                <div className="flex items-center gap-3.5 border-b border-slate-100 pb-4 dark:border-slate-800">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 via-blue-500 to-cyan-500 text-sm font-bold text-white shadow-md shadow-blue-500/25">
+                    {(user?.name || user?.email || "E").slice(0, 2).toUpperCase()}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-slate-900 dark:text-white">
+                      {user?.name || "Employee"}
+                    </p>
+                    <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                      Active
+                    </p>
+                  </div>
+                </div>
 
-        <div className="grid flex-1 grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-          <aside className="hidden lg:col-span-3 lg:block">
+                <nav
+                  aria-label="Employee Sections"
+                  className="mt-3.5 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                >
+                  {navItems.map((item) => (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => {
+                        const [, h] = item.href.split("#");
+                        setActiveHash(h ? `#${h}` : "");
+                      }}
+                      className={[
+                        "shrink-0 rounded-2xl px-4 py-2 text-xs font-semibold transition-all",
+                        isActive(item)
+                          ? "bg-gradient-to-r from-indigo-600 via-blue-500 to-cyan-500 text-white shadow-md shadow-blue-500/25"
+                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white",
+                      ].join(" ")}
+                    >
+                      {item.label}
+                    </Link>
+                  ))}
+                </nav>
+              </div>
+            </section>
+
+            <main className="min-w-0 flex-1 space-y-6">{children}</main>
+          </>
+        ) : (
+          <>
             <nav
-              aria-label="Sidebar"
-              className="sticky top-6 space-y-1.5 rounded-3xl border border-slate-200/85 bg-white/90 p-3 shadow-xl shadow-slate-900/5 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/80"
+              aria-label="Sections"
+              className="mb-5 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:hidden"
             >
               {navItems.map((item) => (
                 <Link
                   key={item.href}
                   href={item.href}
+                  onClick={() => {
+                    const [, h] = item.href.split("#");
+                    setActiveHash(h ? `#${h}` : "");
+                  }}
                   className={[
-                    "flex items-center justify-between rounded-2xl px-4 py-3 text-sm font-semibold transition-all",
+                    "shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all",
                     isActive(item)
-                      ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-500/25"
-                      : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white",
+                      ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-500/20"
+                      : "border border-slate-200/80 bg-white/85 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-300",
                   ].join(" ")}
                 >
-                  <span>{item.label}</span>
-                  {isActive(item) && <span className="h-2 w-2 rounded-full bg-emerald-300" />}
+                  {item.short}
                 </Link>
               ))}
             </nav>
-          </aside>
 
-          <main className="min-w-0 space-y-6 lg:col-span-9">{children}</main>
-        </div>
+            <div className="grid flex-1 grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+              <aside className="hidden lg:col-span-3 lg:block">
+                <nav
+                  aria-label="Sidebar"
+                  className="sticky top-6 space-y-1.5 rounded-3xl border border-slate-200/85 bg-white/90 p-3 shadow-xl shadow-slate-900/5 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/80"
+                >
+                  {navItems.map((item) => (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => {
+                        const [, h] = item.href.split("#");
+                        setActiveHash(h ? `#${h}` : "");
+                      }}
+                      className={[
+                        "flex items-center justify-between rounded-2xl px-4 py-3 text-sm font-semibold transition-all",
+                        isActive(item)
+                          ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-500/25"
+                          : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white",
+                      ].join(" ")}
+                    >
+                      <span>{item.label}</span>
+                      {isActive(item) && <span className="h-2 w-2 rounded-full bg-emerald-300" />}
+                    </Link>
+                  ))}
+                </nav>
+              </aside>
+
+              <main className="min-w-0 space-y-6 lg:col-span-9">{children}</main>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

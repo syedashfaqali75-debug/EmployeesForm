@@ -9,6 +9,7 @@ const LEAVE_TYPES = [
   "Casual Leave",
   "Sick Leave",
   "Earned Leave",
+  "Festival Leave",
   "Personal Leave",
   "Unpaid Leave",
   "Comp-off",
@@ -30,6 +31,7 @@ export default function EmployeeLeavesPage() {
     pendingCount: 0,
   });
   const [notifications, setNotifications] = useState([]);
+  const [leaveSettings, setLeaveSettings] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
@@ -53,6 +55,7 @@ export default function EmployeeLeavesPage() {
       setBalances(data.balances || []);
       if (data.summary) setSummary(data.summary);
       setNotifications(data.notifications || []);
+      if (data.settings) setLeaveSettings(data.settings);
     }
     setLoading(false);
   }
@@ -68,6 +71,7 @@ export default function EmployeeLeavesPage() {
         setBalances(data.balances || []);
         if (data.summary) setSummary(data.summary);
         setNotifications(data.notifications || []);
+        if (data.settings) setLeaveSettings(data.settings);
       }
       setLoading(false);
     }
@@ -203,25 +207,142 @@ export default function EmployeeLeavesPage() {
         </div>
       </section>
 
-      {/* Per-Type Leave Balance */}
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-        {balances.map((b) => (
-          <div
-            key={b.type}
-            className="rounded-2xl border border-slate-200/85 bg-white/90 p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80"
-          >
-            <p className="truncate text-xs font-semibold text-slate-500 dark:text-slate-400">
-              {b.type}
+      {/* Leave Balances & Time Off */}
+      <section className="rounded-3xl border border-slate-200/85 bg-white/95 p-6 shadow-xl shadow-slate-900/5 dark:border-slate-800 dark:bg-slate-900/85">
+        <div className="mb-5">
+          <span className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300">
+            LEAVE MANAGEMENT
+          </span>
+          <h2 className="mt-2 text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+            Leave Balances &amp; Time Off
+          </h2>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            View balances, check holidays, apply for leave, Comp-Off or WFH, and track approvals.
+          </p>
+        </div>
+
+        {/* Fixed Yearly, Monthly 2-Day & Festival Leave Policy Strip */}
+        <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-2xl border border-indigo-200/70 bg-indigo-50/50 p-4 dark:border-indigo-900/50 dark:bg-indigo-950/25">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+              Fixed Yearly Leave
             </p>
-            <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
-              {b.type === "Unpaid Leave" ? "Unpaid" : b.remaining}
-              {b.type !== "Unpaid Leave" && (
-                <span className="ml-1 text-xs font-normal text-slate-400">/ {b.total}</span>
-              )}
+            <p className="mt-1 text-xl font-extrabold text-slate-900 dark:text-white">
+              {summary.fixedYearlyLeaveDays ?? leaveSettings?.fixedYearlyLeaveDays ?? 24} Days
             </p>
-            <p className="mt-0.5 text-[11px] text-slate-500">{b.used} approved</p>
+            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+              Fixed annual company leave quota
+            </p>
           </div>
-        ))}
+          <div className="rounded-2xl border border-emerald-200/70 bg-emerald-50/50 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/25">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+              Monthly Leave Allowance
+            </p>
+            <p className="mt-1 text-xl font-extrabold text-slate-900 dark:text-white">
+              {summary.monthlyAllowance ?? leaveSettings?.monthlyLeaveAllowance ?? 2} Days / Month
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+              Used this month: <strong>{summary.usedThisMonth ?? 0}</strong> &middot; Remaining:{" "}
+              <strong>{summary.remainingThisMonth ?? 2}</strong>
+            </p>
+          </div>
+          <div className="rounded-2xl border border-amber-200/70 bg-amber-50/50 p-4 dark:border-amber-900/50 dark:bg-amber-950/25">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+              Festival Leave
+            </p>
+            <p className="mt-1 text-xl font-extrabold text-slate-900 dark:text-white">
+              {summary.festivalLeaveDays ?? 6} Days / Year
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+              Dedicated festival leave &amp; holidays
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {balances.map((b, idx) => {
+            const pendingDays = requests
+              .filter((r) => r.leaveType === b.type && r.status === "Pending")
+              .reduce((sum, r) => sum + (Number(r.days) || 0), 0);
+            const valueColor =
+              idx % 3 === 0
+                ? "text-indigo-600 dark:text-indigo-400"
+                : idx % 3 === 1
+                ? "text-emerald-600 dark:text-emerald-400"
+                : "text-sky-600 dark:text-sky-400";
+            return (
+              <div
+                key={b.type}
+                className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-950/60"
+              >
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  {b.type}
+                </p>
+                <p className={`mt-1.5 text-2xl font-extrabold ${valueColor}`}>
+                  {b.type === "Unpaid Leave" ? "Unpaid" : `${b.remaining} Days`}
+                </p>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  {b.type === "Unpaid Leave"
+                    ? "Does not deduct paid balance"
+                    : `Total entitlement: ${b.total} Days`}
+                </p>
+
+                <div className="mt-4 grid grid-cols-2 gap-y-1.5 border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
+                  <span className="text-slate-500 dark:text-slate-400">
+                    Used: <strong className="text-slate-800 dark:text-white">{b.used}</strong>
+                  </span>
+                  <span className="text-slate-500 dark:text-slate-400">
+                    Pending:{" "}
+                    <strong className="text-amber-600 dark:text-amber-400">{pendingDays}</strong>
+                  </span>
+                  <span className="text-slate-500 dark:text-slate-400">
+                    Accrued:{" "}
+                    <strong className="text-slate-800 dark:text-white">
+                      {b.type === "Unpaid Leave" ? 0 : b.total}
+                    </strong>
+                  </span>
+                  <span className="text-slate-500 dark:text-slate-400">
+                    Carry-fwd:{" "}
+                    <strong className="text-slate-800 dark:text-white">
+                      {b.type === "Unpaid Leave" ? 0 : leaveSettings?.carryForwardCap ?? 0}
+                    </strong>
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {leaveSettings && (
+          <div className="mt-5 grid grid-cols-1 gap-3 border-t border-slate-100 pt-4 text-xs sm:grid-cols-2 dark:border-slate-800">
+            <div className="rounded-2xl bg-slate-50/80 p-3.5 dark:bg-slate-950/60">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Company Leave Rules
+              </p>
+              <p className="mt-1 text-slate-700 dark:text-slate-300">
+                Location: <strong>{leaveSettings.location}</strong> &middot; Client Quota:{" "}
+                <strong>{leaveSettings.clientSpecificDays}d</strong> &middot; Reporting Manager:{" "}
+                <strong>{leaveSettings.reportingManager || "HR / Admin"}</strong> &middot; Joining:{" "}
+                <strong>{leaveSettings.joiningDate || "—"}</strong> &middot; Prodata Assign:{" "}
+                <strong>
+                  {leaveSettings.proRataEnabled
+                    ? `Active (${leaveSettings.proRataPercent || 100}%)`
+                    : "Off"}
+                </strong>
+              </p>
+            </div>
+            <div className="rounded-2xl bg-slate-50/80 p-3.5 dark:bg-slate-950/60">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Official Holiday Calendar
+              </p>
+              <p className="mt-1 truncate text-slate-700 dark:text-slate-300">
+                {(leaveSettings.holidays || []).length > 0
+                  ? leaveSettings.holidays.map((h) => `${h.date} (${h.name})`).join(" • ")
+                  : "No holidays configured"}
+              </p>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Notifications from HR/Admin */}

@@ -3,7 +3,11 @@ import prisma from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { ROLES } from "@/lib/roles";
 import { str } from "@/lib/apiHelpers";
-import { DEFAULT_LEAVE_POLICIES, getHrConfig } from "@/lib/hrConfig";
+import {
+  DEFAULT_LEAVE_POLICIES,
+  DEFAULT_LEAVE_SETTINGS,
+  getHrConfig,
+} from "@/lib/hrConfig";
 import { DEFAULT_ORG_TIMEZONE, getTodayDateString, validateLeaveDates } from "@/lib/validators";
 
 function resolveRequestTimeZone(request, body) {
@@ -28,20 +32,50 @@ export async function GET(request) {
     if (!guard.ok) return guard.response;
 
     const timeZone = resolveRequestTimeZone(request, null);
-    const currentYear = getTodayDateString(timeZone).slice(0, 4);
+    const todayStr = getTodayDateString(timeZone);
+    const currentYear = todayStr.slice(0, 4);
+    const currentMonth = todayStr.slice(0, 7);
     const email = guard.user.email.toLowerCase();
 
-    const [requests, savedPolicies] = await Promise.all([
+    const [requests, savedPolicies, savedSettings, employeeRow, savedAssignments] = await Promise.all([
       prisma.leaveRequest.findMany({
         where: { email },
         orderBy: { createdAt: "desc" },
       }),
       getHrConfig("leave_policies", DEFAULT_LEAVE_POLICIES),
+      getHrConfig("leave_settings", DEFAULT_LEAVE_SETTINGS),
+      prisma.employee.findFirst({
+        where: { email: { equals: email, mode: "insensitive" } },
+        select: { createdAt: true },
+      }),
+      getHrConfig("employee_leave_assignments", {}),
     ]);
     const policyQuotas = { ...DEFAULT_LEAVE_POLICIES, ...(savedPolicies || {}) };
+    const settings = { ...DEFAULT_LEAVE_SETTINGS, ...(savedSettings || {}) };
+    const assignment =
+      savedAssignments && typeof savedAssignments === "object" ? savedAssignments[email] || {} : {};
+
+    // Joining Pro-Rata calculation for current-year joiners when enabled
+    const joiningDate =
+      str(assignment.joiningDate) ||
+      (employeeRow?.createdAt ? new Date(employeeRow.createdAt).toISOString().slice(0, 10) : todayStr);
+    const proRataEnabled =
+      typeof assignment.proRataEnabled === "boolean"
+        ? assignment.proRataEnabled
+        : Boolean(settings.proRataEnabled);
+
+    let proRataFactor = 1;
+    if (proRataEnabled && joiningDate) {
+      const joined = new Date(joiningDate);
+      if (!Number.isNaN(joined.getTime()) && String(joined.getFullYear()) === currentYear) {
+        const remainingMonths = Math.max(1, 12 - joined.getMonth());
+        proRataFactor = remainingMonths / 12;
+      }
+    }
 
     const used = {};
     let pendingCount = 0;
+    let usedThisMonth = 0;
     for (const req of requests) {
       if (req.status === "Pending") pendingCount += 1;
       // Only Approved paid leaves deduct from annual leave balance; Pending/Rejected/Cancelled/Unpaid do not.
@@ -51,15 +85,28 @@ export async function GET(request) {
         String(req.startDate || "").startsWith(currentYear)
       ) {
         used[req.leaveType] = (used[req.leaveType] || 0) + (Number(req.days) || 0);
+        if (String(req.startDate || "").startsWith(currentMonth)) {
+          usedThisMonth += Number(req.days) || 0;
+        }
       }
     }
 
-    const balances = Object.entries(policyQuotas).map(([type, total]) => ({
-      type,
-      total,
-      used: used[type] || 0,
-      remaining: type === "Unpaid Leave" ? 0 : Math.max(0, total - (used[type] || 0)),
-    }));
+    const monthlyAllowance = Number(settings.monthlyLeaveAllowance ?? 2);
+    const fixedYearlyLeaveDays = Number(settings.fixedYearlyLeaveDays ?? 24);
+    const festivalLeaveDays = Number(policyQuotas["Festival Leave"] ?? 6);
+
+    const balances = Object.entries(policyQuotas).map(([type, total]) => {
+      const effectiveTotal =
+        type === "Unpaid Leave"
+          ? 0
+          : Math.max(1, Math.round(total * proRataFactor));
+      return {
+        type,
+        total: type === "Unpaid Leave" ? 0 : effectiveTotal,
+        used: used[type] || 0,
+        remaining: type === "Unpaid Leave" ? 0 : Math.max(0, effectiveTotal - (used[type] || 0)),
+      };
+    });
 
     const paidBalances = balances.filter((b) => b.type !== "Unpaid Leave");
     const summary = {
@@ -67,6 +114,11 @@ export async function GET(request) {
       totalUsed: paidBalances.reduce((sum, b) => sum + b.used, 0),
       totalRemaining: paidBalances.reduce((sum, b) => sum + b.remaining, 0),
       pendingCount,
+      fixedYearlyLeaveDays,
+      monthlyAllowance,
+      usedThisMonth,
+      remainingThisMonth: Math.max(0, monthlyAllowance - usedThisMonth),
+      festivalLeaveDays,
     };
 
     const notifications = requests
@@ -83,7 +135,20 @@ export async function GET(request) {
         updatedAt: r.updatedAt,
       }));
 
-    return NextResponse.json({ requests, balances, summary, notifications });
+    return NextResponse.json({
+      requests,
+      balances,
+      summary,
+      notifications,
+      settings: {
+        ...settings,
+        reportingManager: str(assignment.reportingManager) || "HR / Admin",
+        joiningDate,
+        proRataEnabled,
+        proRataApplied: proRataFactor < 1,
+        proRataPercent: Math.round(proRataFactor * 100),
+      },
+    });
   } catch (error) {
     console.error("Employee leaves GET error:", error);
     return NextResponse.json({ error: "Failed to load leaves." }, { status: 500 });

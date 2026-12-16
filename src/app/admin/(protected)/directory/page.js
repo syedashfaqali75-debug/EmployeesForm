@@ -509,7 +509,10 @@ export default function AdminDirectoryPage() {
       )}
 
       {/* Interactive Organization Chart */}
-      <section className="rounded-3xl border border-slate-200/85 bg-white/90 p-6 shadow-xl shadow-slate-900/5 dark:border-slate-800 dark:bg-slate-900/80">
+      <section
+        id="org-chart"
+        className="scroll-mt-6 rounded-3xl border border-slate-200/85 bg-white/90 p-6 shadow-xl shadow-slate-900/5 dark:border-slate-800 dark:bg-slate-900/80"
+      >
         <h2 className="mb-4 text-lg font-semibold text-slate-900 dark:text-white">Org Chart</h2>
         {loading ? (
           <p className="text-xs text-slate-500">Loading org chart...</p>

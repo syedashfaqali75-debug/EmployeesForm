@@ -27,10 +27,28 @@ export const DEFAULT_LEAVE_POLICIES = {
   "Casual Leave": 12,
   "Sick Leave": 10,
   "Earned Leave": 15,
+  "Festival Leave": 6,
   "Personal Leave": 5,
   "Unpaid Leave": 0,
   "Comp-off": 10,
   WFH: 12,
+};
+
+export const DEFAULT_LEAVE_SETTINGS = {
+  location: "HQ Main Campus",
+  fixedYearlyLeaveDays: 24,
+  monthlyLeaveAllowance: 2,
+  carryForwardCap: 10,
+  clientSpecificDays: 24,
+  proRataEnabled: true,
+  holidays: [
+    { date: "2026-01-26", name: "Republic Day" },
+    { date: "2026-03-31", name: "Eid-ul-Fitr (Festival)" },
+    { date: "2026-08-15", name: "Independence Day" },
+    { date: "2026-10-02", name: "Gandhi Jayanti" },
+    { date: "2026-11-08", name: "Diwali (Festival)" },
+    { date: "2026-12-25", name: "Christmas (Festival)" },
+  ],
 };
 
 export const DEFAULT_SHIFTS = {

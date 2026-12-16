@@ -7,66 +7,87 @@ import PageHeader from "@/components/PageHeader";
 const HR_MODULES = [
   {
     number: "01",
-    href: "/admin/leaves",
-    title: "Leave Management",
-    capabilities: "Approve / Reject Leaves, Configure Policies",
-    accent: "from-indigo-600 to-violet-600",
+    href: "/admin",
+    title: "Command Overview",
+    capabilities: "Workforce KPIs, Pending Approvals & Live HR Metrics",
+    accent: "from-slate-700 to-indigo-700",
   },
   {
     number: "02",
-    href: "/admin/attendance",
-    title: "Attendance Management",
-    capabilities: "Monitor Attendance, Manage Shifts",
-    accent: "from-emerald-600 to-teal-600",
-  },
-  {
-    number: "03",
-    href: "/admin/payroll",
-    title: "Payroll Management",
-    capabilities: "Process Payroll, Salary Configuration",
-    accent: "from-sky-600 to-indigo-600",
-  },
-  {
-    number: "04",
-    href: "/admin/travel-expense",
-    title: "Travel & Expense",
-    capabilities: "Approve Requests, Reimburse Expenses",
-    accent: "from-amber-500 to-orange-600",
-  },
-  {
-    number: "05",
-    href: "/admin/performance",
-    title: "Performance Management",
-    capabilities: "Set KPIs, Review Appraisals",
-    accent: "from-violet-600 to-purple-600",
-  },
-  {
-    number: "06",
-    href: "/admin/learning",
-    title: "Learning & Development",
-    capabilities: "Create Courses, Assign Training",
-    accent: "from-cyan-600 to-blue-600",
-  },
-  {
-    number: "07",
-    href: "/admin/engagement",
-    title: "Engagement & Recognition",
-    capabilities: "Create Rewards, Manage Recognition",
-    accent: "from-pink-600 to-rose-600",
-  },
-  {
-    number: "08",
     href: "/admin/directory",
-    title: "Employee Directory",
-    capabilities: "Add / Edit / Delete Employees, Org Chart",
+    title: "Employee & CRUD",
+    capabilities: "Approve Registrations, Add / Edit / Delete Employees",
     accent: "from-teal-600 to-emerald-600",
   },
   {
+    number: "03",
+    href: "/admin/leaves",
+    title: "Leave & Work From Home",
+    capabilities: "Approve / Reject Leaves, WFH & Leave Policies",
+    accent: "from-indigo-600 to-violet-600",
+  },
+  {
+    number: "04",
+    href: "/admin/attendance",
+    title: "Attendance & Shifts",
+    capabilities: "Monitor Attendance, Check-In Logs & Shift Schedules",
+    accent: "from-emerald-600 to-teal-600",
+  },
+  {
+    number: "05",
+    href: "/admin/payroll",
+    title: "Payroll & Tax",
+    capabilities: "Process Monthly Payroll, Salary Config & Tax Regime",
+    accent: "from-sky-600 to-indigo-600",
+  },
+  {
+    number: "06",
+    href: "/admin/payroll#bank",
+    title: "Bank & Dependents",
+    capabilities: "Employee Bank Details, Salary Split & Dependents",
+    accent: "from-blue-600 to-cyan-600",
+  },
+  {
+    number: "07",
+    href: "/admin/travel-expense",
+    title: "Travel & Expenses",
+    capabilities: "Approve Travel Requests & Reimburse Expense Claims",
+    accent: "from-amber-500 to-orange-600",
+  },
+  {
+    number: "08",
+    href: "/admin/performance",
+    title: "Performance & OKRs",
+    capabilities: "Set KPIs / OKRs & Review Employee Appraisals",
+    accent: "from-violet-600 to-purple-600",
+  },
+  {
     number: "09",
+    href: "/admin/learning",
+    title: "LMS & Compliance",
+    capabilities: "Create Courses, Compliance Training & Certifications",
+    accent: "from-cyan-600 to-blue-600",
+  },
+  {
+    number: "10",
+    href: "/admin/engagement",
+    title: "Reward & Pulse",
+    capabilities: "Create Rewards, Recognition Wall & Pulse Surveys",
+    accent: "from-pink-600 to-rose-600",
+  },
+  {
+    number: "11",
+    href: "/admin/directory#org-chart",
+    title: "Org Chart",
+    capabilities: "Interactive Reporting Lines & Department Hierarchy",
+    accent: "from-emerald-600 to-green-600",
+  },
+  {
+    number: "12",
     href: "/admin/service-desk",
-    title: "Service Desk",
-    capabilities: "Assign Ticket, Resolve Issues",
-    accent: "from-slate-700 to-indigo-700",
+    title: "HR / IT / Finance Desk",
+    capabilities: "Assign Tickets, Track & Resolve Employee Requests",
+    accent: "from-zinc-700 to-slate-800",
   },
 ];
 
@@ -145,7 +166,7 @@ export default function AdminHrModulesPage() {
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {HR_MODULES.map((m) => (
           <Link
-            key={m.href}
+            key={m.number}
             href={m.href}
             className="group flex flex-col justify-between rounded-3xl border border-slate-200/85 bg-white/90 p-5 shadow-lg shadow-slate-900/5 transition-all hover:-translate-y-0.5 hover:border-indigo-400 dark:border-slate-800 dark:bg-slate-900/80"
           >

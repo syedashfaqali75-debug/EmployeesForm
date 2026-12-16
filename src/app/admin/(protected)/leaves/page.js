@@ -13,6 +13,14 @@ export default function AdminLeavesPage() {
   const toast = useToast();
   const [leaves, setLeaves] = useState([]);
   const [policies, setPolicies] = useState({});
+  const [settings, setSettings] = useState({
+    location: "HQ Main Campus",
+    carryForwardCap: 10,
+    clientSpecificDays: 24,
+    proRataEnabled: true,
+    holidays: [],
+  });
+  const [newHoliday, setNewHoliday] = useState({ date: "", name: "" });
   const [overview, setOverview] = useState({
     total: 0,
     pending: 0,
@@ -29,6 +37,63 @@ export default function AdminLeavesPage() {
   const [notes, setNotes] = useState({});
   const [loading, setLoading] = useState(true);
   const [savingPolicy, setSavingPolicy] = useState(false);
+  const [assigningEmp, setAssigningEmp] = useState({
+    employeeId: "",
+    name: "",
+    email: "",
+    reportingManager: "HR / Admin",
+    joiningDate: "",
+    proRataEnabled: true,
+    customAllocated: "",
+  });
+  const [savingAssignment, setSavingAssignment] = useState(false);
+
+  function selectEmpForAssignment(eb) {
+    if (!eb) return;
+    setAssigningEmp({
+      employeeId: eb.employeeId,
+      name: eb.name,
+      email: eb.email,
+      reportingManager: eb.reportingManager || "HR / Admin",
+      joiningDate: eb.joiningDate || "",
+      proRataEnabled: eb.proRataEnabled !== false,
+      customAllocated:
+        eb.customAllocated !== null && eb.customAllocated !== undefined
+          ? String(eb.customAllocated)
+          : "",
+    });
+  }
+
+  async function saveAssignment(e) {
+    e.preventDefault();
+    if (!assigningEmp?.email) {
+      toast.error("Select Employee", "Please select an employee first.");
+      return;
+    }
+    setSavingAssignment(true);
+    try {
+      const res = await fetch("/api/admin/leaves", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: assigningEmp.email,
+          reportingManager: assigningEmp.reportingManager,
+          joiningDate: assigningEmp.joiningDate,
+          proRataEnabled: assigningEmp.proRataEnabled,
+          customAllocated: assigningEmp.customAllocated,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        toast.error("Assignment Failed", data?.error || "Could not save assignment.");
+        return;
+      }
+      toast.success("Prodata Assignment Saved", data.message);
+      await load();
+    } finally {
+      setSavingAssignment(false);
+    }
+  }
 
   async function load(status = filter) {
     const qs = status && status !== "All" ? `?status=${encodeURIComponent(status)}` : "";
@@ -37,8 +102,12 @@ export default function AdminLeavesPage() {
     if (res.ok && data) {
       setLeaves(data.leaves || []);
       setPolicies(data.policies || {});
+      if (data.settings) setSettings(data.settings);
       if (data.overview) setOverview(data.overview);
       setEmployeeBalances(data.employeeBalances || []);
+      if (!assigningEmp.email && data.employeeBalances?.length > 0) {
+        selectEmpForAssignment(data.employeeBalances[0]);
+      }
       setCalendarLeaves(data.calendarLeaves || []);
     }
     setLoading(false);
@@ -53,8 +122,24 @@ export default function AdminLeavesPage() {
       if (res.ok && data) {
         setLeaves(data.leaves || []);
         setPolicies(data.policies || {});
+        if (data.settings) setSettings(data.settings);
         if (data.overview) setOverview(data.overview);
         setEmployeeBalances(data.employeeBalances || []);
+        if (data.employeeBalances?.length > 0) {
+          const first = data.employeeBalances[0];
+          setAssigningEmp({
+            employeeId: first.employeeId,
+            name: first.name,
+            email: first.email,
+            reportingManager: first.reportingManager || "HR / Admin",
+            joiningDate: first.joiningDate || "",
+            proRataEnabled: first.proRataEnabled !== false,
+            customAllocated:
+              first.customAllocated !== null && first.customAllocated !== undefined
+                ? String(first.customAllocated)
+                : "",
+          });
+        }
         setCalendarLeaves(data.calendarLeaves || []);
       }
       setLoading(false);
@@ -88,15 +173,16 @@ export default function AdminLeavesPage() {
       const res = await fetch("/api/admin/leaves", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ policies }),
+        body: JSON.stringify({ policies, settings }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
         toast.error("Policy Error", data?.error || "Could not save leave policies.");
         return;
       }
-      toast.success("Policies Updated", data.message);
-      setPolicies(data.policies || policies);
+      toast.success("Policies & Rules Updated", data.message);
+      if (data.policies) setPolicies(data.policies);
+      if (data.settings) setSettings(data.settings);
     } finally {
       setSavingPolicy(false);
     }
@@ -281,10 +367,10 @@ export default function AdminLeavesPage() {
         <div className="space-y-6 lg:col-span-4">
           <section className="rounded-3xl border border-slate-200/85 bg-white/90 p-6 shadow-xl shadow-slate-900/5 dark:border-slate-800 dark:bg-slate-900/80">
             <h2 className="mb-1 text-lg font-semibold text-slate-900 dark:text-white">
-              Leave Policies
+              Leave Policies &amp; Rules
             </h2>
             <p className="mb-4 text-xs text-slate-500 dark:text-slate-400">
-              Annual leave quotas per employee.
+              Leave types, location, holidays, client-specific quota, carry forward &amp; prodata assign.
             </p>
             <form onSubmit={savePolicies} className="space-y-3">
               {Object.entries(policies).map(([type, days]) => (
@@ -304,12 +390,158 @@ export default function AdminLeavesPage() {
                   />
                 </div>
               ))}
+
+              <div className="space-y-2.5 border-t border-slate-100 pt-3 dark:border-slate-800">
+                <div className="flex items-center justify-between gap-3">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Location
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.location}
+                    onChange={(e) => setSettings((s) => ({ ...s, location: e.target.value }))}
+                    className="w-40 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Fixed Yearly Leave (Days)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={365}
+                    value={settings.fixedYearlyLeaveDays ?? 24}
+                    onChange={(e) =>
+                      setSettings((s) => ({
+                        ...s,
+                        fixedYearlyLeaveDays: Number(e.target.value),
+                      }))
+                    }
+                    className="w-24 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-right text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Monthly Leave (Days/Mo)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={31}
+                    value={settings.monthlyLeaveAllowance ?? 2}
+                    onChange={(e) =>
+                      setSettings((s) => ({
+                        ...s,
+                        monthlyLeaveAllowance: Number(e.target.value),
+                      }))
+                    }
+                    className="w-24 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-right text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Client Specific (Days)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={365}
+                    value={settings.clientSpecificDays}
+                    onChange={(e) =>
+                      setSettings((s) => ({ ...s, clientSpecificDays: Number(e.target.value) }))
+                    }
+                    className="w-24 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-right text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Carry Forward Cap
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={365}
+                    value={settings.carryForwardCap}
+                    onChange={(e) =>
+                      setSettings((s) => ({ ...s, carryForwardCap: Number(e.target.value) }))
+                    }
+                    className="w-24 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-right text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </div>
+                <label className="flex items-center justify-between gap-3 text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  <span>Joining Prodata Assign</span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(settings.proRataEnabled)}
+                    onChange={(e) =>
+                      setSettings((s) => ({ ...s, proRataEnabled: e.target.checked }))
+                    }
+                    className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                  />
+                </label>
+
+                <div className="pt-1">
+                  <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Holidays ({(settings.holidays || []).length})
+                  </p>
+                  <div className="mb-2 flex gap-1.5">
+                    <input
+                      type="date"
+                      value={newHoliday.date}
+                      onChange={(e) => setNewHoliday((h) => ({ ...h, date: e.target.value }))}
+                      className="w-32 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-950"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Holiday name"
+                      value={newHoliday.name}
+                      onChange={(e) => setNewHoliday((h) => ({ ...h, name: e.target.value }))}
+                      className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-950"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!newHoliday.date || !newHoliday.name.trim()) return;
+                        setSettings((s) => ({
+                          ...s,
+                          holidays: [...(s.holidays || []), { ...newHoliday, name: newHoliday.name.trim() }],
+                        }));
+                        setNewHoliday({ date: "", name: "" });
+                      }}
+                      className="rounded-lg bg-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-200"
+                    >
+                      Add
+                    </button>
+                  </div>
+                  <div className="max-h-24 space-y-1 overflow-y-auto text-[11px]">
+                    {(settings.holidays || []).map((h, i) => (
+                      <div key={`${h.date}-${i}`} className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                        <span>{h.date} &middot; {h.name}</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSettings((s) => ({
+                              ...s,
+                              holidays: (s.holidays || []).filter((_, idx) => idx !== i),
+                            }))
+                          }
+                          className="text-rose-500 hover:underline"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
               <button
                 type="submit"
                 disabled={savingPolicy}
                 className="mt-2 w-full rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 py-2.5 text-xs font-semibold text-white shadow-md hover:from-indigo-500 hover:to-violet-500 disabled:opacity-60"
               >
-                {savingPolicy ? "Saving..." : "Save Leave Policies"}
+                {savingPolicy ? "Saving..." : "Save Leave Policies & Rules"}
               </button>
             </form>
           </section>
@@ -341,20 +573,127 @@ export default function AdminLeavesPage() {
         </div>
       </div>
 
-      {/* Employee Leave Balances */}
+      {/* Reporting Manager -> Emp -> Joining -> Prodata Assign */}
       <section className="overflow-x-auto rounded-3xl border border-slate-200/85 bg-white/90 p-6 shadow-xl shadow-slate-900/5 dark:border-slate-800 dark:bg-slate-900/80">
-        <h2 className="mb-4 text-lg font-semibold text-slate-900 dark:text-white">
-          Employee Leave Balances
-        </h2>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300">
+              REPORTING MANAGER &rarr; EMP &rarr; JOINING &rarr; PRODATA ASSIGN
+            </span>
+            <h2 className="mt-2 text-lg font-semibold text-slate-900 dark:text-white">
+              Reporting Manager &amp; Prodata Leave Assignment
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Select Reporting Manager, Emp, Joining Date, and Prodata Assign to calculate and assign leave balance.
+            </p>
+          </div>
+        </div>
+
+        <form
+          onSubmit={saveAssignment}
+          className="mb-6 grid grid-cols-1 gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4 sm:grid-cols-2 lg:grid-cols-5 dark:border-indigo-900/60 dark:bg-indigo-950/30"
+        >
+          <div>
+            <label className="mb-1 block text-[11px] font-bold uppercase text-slate-500">
+              1. Reporting Manager
+            </label>
+            <input
+              type="text"
+              value={assigningEmp.reportingManager}
+              onChange={(e) =>
+                setAssigningEmp((p) => ({ ...p, reportingManager: e.target.value }))
+              }
+              placeholder="e.g. Syed Ashfaq Ali"
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] font-bold uppercase text-slate-500">
+              2. Emp
+            </label>
+            <select
+              value={assigningEmp.email}
+              onChange={(e) => {
+                const found = employeeBalances.find((eb) => eb.email === e.target.value);
+                if (found) selectEmpForAssignment(found);
+              }}
+              className={inputCls}
+            >
+              {employeeBalances.length === 0 ? (
+                <option value="">No employees loaded</option>
+              ) : (
+                employeeBalances.map((eb) => (
+                  <option key={eb.employeeId} value={eb.email}>
+                    {eb.name} ({eb.employeeId})
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] font-bold uppercase text-slate-500">
+              3. Joining
+            </label>
+            <input
+              type="date"
+              value={assigningEmp.joiningDate}
+              onChange={(e) =>
+                setAssigningEmp((p) => ({ ...p, joiningDate: e.target.value }))
+              }
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] font-bold uppercase text-slate-500">
+              4. Prodata Assign (Days)
+            </label>
+            <input
+              type="number"
+              min={0}
+              max={365}
+              value={assigningEmp.customAllocated}
+              onChange={(e) =>
+                setAssigningEmp((p) => ({ ...p, customAllocated: e.target.value }))
+              }
+              placeholder="Auto Prodata"
+              className={inputCls}
+            />
+          </div>
+          <div className="flex flex-col justify-between gap-2">
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
+              <input
+                type="checkbox"
+                checked={Boolean(assigningEmp.proRataEnabled)}
+                onChange={(e) =>
+                  setAssigningEmp((p) => ({ ...p, proRataEnabled: e.target.checked }))
+                }
+                className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+              />
+              Prodata Assign
+            </label>
+            <button
+              type="submit"
+              disabled={savingAssignment || !assigningEmp.email}
+              className="w-full rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
+            >
+              {savingAssignment ? "Assigning..." : "Save Prodata Assign"}
+            </button>
+          </div>
+        </form>
+
         <table className="w-full text-left text-xs">
           <thead className="border-b border-slate-100 text-slate-500 dark:border-slate-800">
             <tr>
               <th className="py-2 pr-4">Employee ID</th>
               <th className="py-2 pr-4">Name</th>
               <th className="py-2 pr-4">Department</th>
+              <th className="py-2 pr-4">Reporting Manager</th>
+              <th className="py-2 pr-4">Joining Date</th>
+              <th className="py-2 pr-4">Prodata Assign</th>
               <th className="py-2 pr-4">Allocated</th>
               <th className="py-2 pr-4">Used</th>
-              <th className="py-2">Remaining</th>
+              <th className="py-2 pr-4">Remaining</th>
+              <th className="py-2">Action</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -367,9 +706,29 @@ export default function AdminLeavesPage() {
                   {eb.name}
                 </td>
                 <td className="py-2.5 pr-4 text-slate-600 dark:text-slate-400">{eb.department}</td>
+                <td className="py-2.5 pr-4 text-slate-700 dark:text-slate-300">
+                  {eb.reportingManager || "HR / Admin"}
+                </td>
+                <td className="py-2.5 pr-4 font-mono text-slate-600 dark:text-slate-400">
+                  {eb.joiningDate || "—"}
+                </td>
+                <td className="py-2.5 pr-4">
+                  <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                    {eb.proRataEnabled ? `${eb.proRataPercent || 100}%` : "Off"}
+                  </span>
+                </td>
                 <td className="py-2.5 pr-4">{eb.allocated}</td>
                 <td className="py-2.5 pr-4 text-rose-600">{eb.used}</td>
-                <td className="py-2.5 font-bold text-emerald-600">{eb.remaining}</td>
+                <td className="py-2.5 pr-4 font-bold text-emerald-600">{eb.remaining}</td>
+                <td className="py-2.5">
+                  <button
+                    type="button"
+                    onClick={() => selectEmpForAssignment(eb)}
+                    className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"
+                  >
+                    Assign
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>

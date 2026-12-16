@@ -21,7 +21,7 @@ const SIGNUP_INITIAL = {
 };
 
 const inputCls =
-  "w-full rounded-xl border border-slate-200/80 bg-white/90 py-3 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 shadow-xs transition-all duration-200 focus:border-blue-500 focus:outline-none focus:ring-4 focus:ring-blue-500/20 dark:border-blue-500/25 dark:bg-slate-950/75 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-purple-400 dark:focus:ring-purple-500/20";
+  "w-full rounded-xl border border-emerald-200/80 bg-white/95 py-3 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 shadow-xs transition-all duration-200 focus:border-emerald-500 focus:outline-none focus:ring-4 focus:ring-emerald-500/20 dark:border-emerald-500/25 dark:bg-[#06130f]/85 dark:text-emerald-50 dark:placeholder:text-emerald-200/35 dark:focus:border-emerald-400 dark:focus:ring-emerald-500/20";
 
 export default function UnifiedLoginCard() {
   const router = useRouter();
@@ -211,39 +211,112 @@ export default function UnifiedLoginCard() {
   }
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-slate-100 text-slate-900 transition-colors duration-300 dark:bg-[#060918] dark:text-slate-100">
-      {/* Dark navy & blue-purple gradient ambient backdrop with subtle glow orbs */}
+    <div className="relative min-h-screen overflow-x-hidden bg-[#f4fbf8] text-slate-900 transition-colors duration-300 dark:bg-[#040c09] dark:text-emerald-50">
+      {/* Royal Emerald & Platinum ambient backdrop */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(59,130,246,0.22),transparent_50%),radial-gradient(ellipse_at_bottom_right,rgba(147,51,234,0.25),transparent_55%)] dark:bg-[radial-gradient(ellipse_at_top_left,rgba(37,99,235,0.34),transparent_50%),radial-gradient(ellipse_at_bottom_right,rgba(126,34,206,0.36),transparent_55%)]"
+        className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(16,185,129,0.14),transparent_50%),radial-gradient(ellipse_at_bottom_right,rgba(20,184,166,0.12),transparent_55%)] dark:bg-[radial-gradient(ellipse_at_top_left,rgba(16,185,129,0.22),transparent_50%),radial-gradient(ellipse_at_bottom_right,rgba(20,184,166,0.18),transparent_55%)]"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed -top-32 right-1/4 h-72 w-72 rounded-full bg-blue-500/15 blur-3xl dark:bg-blue-500/20"
+        className="pointer-events-none fixed -top-32 right-1/4 h-72 w-72 rounded-full bg-emerald-500/15 blur-3xl dark:bg-emerald-500/20"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed -bottom-32 left-1/4 h-72 w-72 rounded-full bg-purple-500/15 blur-3xl dark:bg-purple-500/20"
+        className="pointer-events-none fixed -bottom-32 left-1/4 h-72 w-72 rounded-full bg-teal-500/15 blur-3xl dark:bg-teal-500/15"
       />
 
       <main className="relative mx-auto flex min-h-screen max-w-5xl flex-col px-4 py-6 sm:px-6 sm:py-8">
-        {/* Top Bar */}
-        <header className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-white/80 px-4 py-3 shadow-sm backdrop-blur-xl dark:border-blue-500/20 dark:bg-slate-900/60">
-          <div className="inline-flex items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-600 text-sm font-bold text-white shadow-md shadow-blue-500/30">
-              EF
+        {/* Top Header */}
+        <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="inline-flex items-center gap-3.5">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 via-teal-500 to-emerald-700 text-white shadow-lg shadow-emerald-500/30">
+              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15 9h3.75M15 12h3.75M15 15h3.75M4.5 19.5h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5zm6-10.125a1.875 1.875 0 11-3.75 0 1.875 1.875 0 013.75 0zm1.294 6.336a6.721 6.721 0 01-3.17.789 6.721 6.721 0 01-3.168-.789 3.376 3.376 0 016.338 0z" />
+              </svg>
             </span>
-            <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-white">
-              EmployeeForm
-            </span>
+            <div>
+              <span className="block text-base font-bold tracking-tight text-slate-900 dark:text-white">
+                EmployeeForm
+              </span>
+              <span className="block text-xs text-slate-500 dark:text-emerald-200/60">
+                Complete employee registration and verification
+              </span>
+            </div>
           </div>
-          <ThemeToggle />
+
+          <div className="flex items-center gap-2.5">
+            <ThemeToggle />
+            <button
+              type="button"
+              onClick={() => {
+                const nextRole = role === "admin" ? "employee" : "admin";
+                setRole(nextRole);
+                setView("login");
+                setApiError("");
+                setLoginErrors({});
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition-all ${
+                role === "admin"
+                  ? "border-emerald-400/70 bg-emerald-500/20 text-emerald-800 dark:text-emerald-300"
+                  : "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 hover:bg-emerald-500/20 dark:border-emerald-500/30 dark:text-emerald-200"
+              }`}
+            >
+              <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
+              </svg>
+              {role === "admin" ? "Employee Login" : "Admin Portal"}
+            </button>
+          </div>
         </header>
 
-        {/* Centered Glassmorphism Card */}
-        <div className="my-auto flex w-full justify-center py-8">
-          <section className="w-full max-w-md rounded-3xl bg-gradient-to-br from-blue-500/50 via-indigo-500/40 to-purple-500/50 p-[1.5px] shadow-2xl shadow-blue-950/25 dark:shadow-black/60">
-            <div className="rounded-[22px] bg-white/95 p-6 backdrop-blur-2xl sm:p-8 dark:bg-[#0b1026]/90">
+        {/* Centered Tab Switcher + Royal Emerald Glass Card */}
+        <div className="my-auto flex w-full flex-col items-center py-6 sm:py-8">
+          <div
+            role="tablist"
+            aria-label="Authentication Mode"
+            className="mb-5 grid w-full max-w-md grid-cols-2 rounded-2xl border border-emerald-200/80 bg-white/85 p-1 shadow-sm backdrop-blur-xl dark:border-emerald-500/20 dark:bg-[#081913]/85"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view !== "signup"}
+              onClick={() => {
+                setView("login");
+                setApiError("");
+                setSignupSuccess("");
+              }}
+              className={`rounded-xl py-2.5 text-xs font-semibold transition-all ${
+                view !== "signup"
+                  ? "bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-500 text-white shadow-md shadow-emerald-500/25"
+                  : "text-slate-600 hover:text-slate-900 dark:text-emerald-200/65 dark:hover:text-white"
+              }`}
+            >
+              Login
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === "signup"}
+              onClick={() => {
+                setRole("employee");
+                setView("signup");
+                setApiError("");
+                setSignupSuccess("");
+              }}
+              className={`rounded-xl py-2.5 text-xs font-semibold transition-all ${
+                view === "signup"
+                  ? "bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-500 text-white shadow-md shadow-emerald-500/25"
+                  : "text-slate-600 hover:text-slate-900 dark:text-emerald-200/65 dark:hover:text-white"
+              }`}
+            >
+              Sign Up
+            </button>
+          </div>
+
+          <section className="w-full max-w-md overflow-hidden rounded-3xl border border-emerald-200/80 bg-white/95 shadow-2xl shadow-emerald-950/15 backdrop-blur-2xl dark:border-emerald-500/25 dark:bg-[#081913]/95 dark:shadow-black/70">
+            <div className="h-1.5 w-full bg-gradient-to-r from-emerald-500 via-teal-400 to-lime-400" />
+            <div className="p-6 sm:p-8">
               {view === "forgot" ? (
                 <ForgotPasswordPanel
                   initialEmail={identifier}
@@ -305,15 +378,6 @@ export default function UnifiedLoginCard() {
                           Sign Up First &rarr;
                         </button>
                       )}
-                    </div>
-                  )}
-
-                  {signupSuccess && (
-                    <div
-                      role="status"
-                      className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/90 p-3.5 text-xs font-semibold text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-200"
-                    >
-                      {signupSuccess}
                     </div>
                   )}
 
@@ -451,7 +515,7 @@ export default function UnifiedLoginCard() {
                     <button
                       type="submit"
                       disabled={busy}
-                      className="w-full rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-500/25 transition-all hover:from-blue-500 hover:via-indigo-500 hover:to-purple-500 disabled:opacity-60"
+                      className="w-full rounded-xl bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-500 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-500/25 transition-all hover:from-emerald-500 hover:via-teal-400 hover:to-emerald-400 disabled:opacity-60"
                     >
                       {busy ? "Submitting..." : "Submit Registration"}
                     </button>
@@ -459,59 +523,18 @@ export default function UnifiedLoginCard() {
                 </div>
               ) : (
                 <div>
-                  <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-[11px] font-semibold text-blue-700 dark:bg-blue-950/70 dark:text-blue-300">
-                    <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />
-                    EmployeeForm Portal
+                  <div className="mb-3 inline-flex items-center rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                    {role === "admin" ? "ADMIN PORTAL" : "MEMBER ACCESS"}
                   </div>
 
-                  <h1 className="bg-gradient-to-r from-blue-600 via-indigo-500 to-purple-600 bg-clip-text text-2xl font-extrabold tracking-tight text-transparent dark:from-blue-400 dark:via-indigo-300 dark:to-purple-400">
-                    Welcome Back
+                  <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+                    {role === "admin" ? "Admin Log In" : "Log In"}
                   </h1>
                   <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                    Sign in to access your EmployeeForm workspace.
+                    {role === "admin"
+                      ? "Sign in to manage employee approvals and HR modules."
+                      : "Sign in to view your account registration status."}
                   </p>
-
-                  {/* Single-Form Role Selector */}
-                  <div
-                    role="tablist"
-                    aria-label="Login Role"
-                    className="mt-5 grid grid-cols-2 rounded-2xl bg-slate-100 p-1 dark:bg-slate-950/80"
-                  >
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={role === "employee"}
-                      onClick={() => {
-                        setRole("employee");
-                        setApiError("");
-                        setLoginErrors({});
-                      }}
-                      className={`rounded-xl py-2 text-xs font-semibold transition-all ${
-                        role === "employee"
-                          ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm"
-                          : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
-                      }`}
-                    >
-                      Employee
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={role === "admin"}
-                      onClick={() => {
-                        setRole("admin");
-                        setApiError("");
-                        setLoginErrors({});
-                      }}
-                      className={`rounded-xl py-2 text-xs font-semibold transition-all ${
-                        role === "admin"
-                          ? "bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-sm"
-                          : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
-                      }`}
-                    >
-                      HR / Admin
-                    </button>
-                  </div>
 
                   {apiError && (
                     <div
@@ -548,9 +571,12 @@ export default function UnifiedLoginCard() {
                     <div>
                       <label
                         htmlFor="unified-email"
-                        className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300"
+                        className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300"
                       >
-                        Email Address
+                        <svg className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" aria-hidden="true">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75" />
+                        </svg>
+                        EMAIL ID <span className="text-rose-500">*</span>
                       </label>
                       <div className="group relative">
                         <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-blue-500 dark:text-slate-500 dark:group-focus-within:text-purple-400">
@@ -595,9 +621,12 @@ export default function UnifiedLoginCard() {
                       <div className="mb-1.5 flex items-center justify-between">
                         <label
                           htmlFor="unified-password"
-                          className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300"
+                          className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300"
                         >
-                          Password
+                          <svg className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
+                          </svg>
+                          PASSWORD <span className="text-rose-500">*</span>
                         </label>
                         <button
                           type="button"
@@ -605,9 +634,9 @@ export default function UnifiedLoginCard() {
                             setApiError("");
                             setView("forgot");
                           }}
-                          className="text-xs font-semibold text-blue-600 transition-colors hover:text-blue-500 dark:text-blue-400"
+                          className="text-xs font-semibold text-emerald-700 transition-colors hover:text-emerald-600 dark:text-emerald-400"
                         >
-                          Forgot Password?
+                          Forgot password?
                         </button>
                       </div>
                       <div className="group relative">
@@ -641,9 +670,18 @@ export default function UnifiedLoginCard() {
                           type="button"
                           onClick={() => setShowPassword((p) => !p)}
                           aria-label={showPassword ? "Hide password" : "Show password"}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 transition-colors hover:text-slate-800 dark:text-slate-400 dark:hover:text-white"
+                          className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 transition-colors hover:text-slate-700 dark:hover:text-white"
                         >
-                          {showPassword ? "Hide" : "Show"}
+                          {showPassword ? (
+                            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor" aria-hidden="true">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88" />
+                            </svg>
+                          ) : (
+                            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor" aria-hidden="true">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                            </svg>
+                          )}
                         </button>
                       </div>
                       {loginErrors.password && (
@@ -668,32 +706,31 @@ export default function UnifiedLoginCard() {
                     <button
                       type="submit"
                       disabled={busy}
-                      className="w-full rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-500/25 transition-all hover:from-blue-500 hover:via-indigo-500 hover:to-purple-500 disabled:opacity-60"
+                      className="w-full rounded-xl bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-500 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-500/25 transition-all hover:from-emerald-500 hover:via-teal-400 hover:to-emerald-400 disabled:opacity-60"
                     >
                       {busy
-                        ? "Signing in..."
+                        ? "Logging in..."
                         : role === "admin"
-                        ? "Login as HR / Admin"
-                        : "Login"}
+                        ? "Log In as Admin"
+                        : "Log In"}
                     </button>
                   </form>
 
-                  <div className="mt-6 border-t border-slate-200/80 pt-5 text-center dark:border-slate-800">
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      New here? Create your account to get started
-                    </p>
+                  <p className="mt-5 text-center text-xs text-slate-500 dark:text-emerald-200/60">
+                    Don&apos;t have an account?{" "}
                     <button
                       type="button"
                       onClick={() => {
+                        setRole("employee");
                         setApiError("");
                         setSignupSuccess("");
                         setView("signup");
                       }}
-                      className="mt-2.5 inline-flex w-full items-center justify-center rounded-xl border border-blue-500/35 bg-blue-500/10 px-4 py-2.5 text-xs font-semibold text-blue-700 transition-all hover:bg-blue-500/20 dark:border-purple-400/35 dark:bg-purple-500/10 dark:text-purple-300 dark:hover:bg-purple-500/20"
+                      className="font-semibold text-emerald-700 hover:text-emerald-600 dark:text-emerald-400"
                     >
-                      Sign Up
+                      Sign up now
                     </button>
-                  </div>
+                  </p>
                 </div>
               )}
             </div>

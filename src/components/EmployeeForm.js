@@ -271,6 +271,15 @@ export default function EmployeeForm({ initialEmployeeId = "" }) {
 
       const assignedId = data?.employee?.employeeId || displayedEmployeeId;
       setSubmittedSuccess({ ...payload, employeeId: assignedId });
+      if (data?.updatedExistingProfile) {
+        toast.success(
+          "Profile Updated",
+          `Your employee details (${assignedId}) have been saved.`,
+          5000
+        );
+        router.push("/employee");
+        return;
+      }
       toast.success(
         "Sent for Admin Approval",
         `Assigned ID: ${assignedId}. Once Admin approves your request, sign in using your Gmail or Employee ID.`,

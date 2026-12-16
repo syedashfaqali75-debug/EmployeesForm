@@ -110,6 +110,14 @@ export async function GET(request) {
             name: employee.name,
             department: employee.department,
             designation: employee.role,
+            bankDetails: employee.bankDetails
+              ? {
+                  accountHolder: employee.bankDetails.accountHolder || null,
+                  bankName: employee.bankDetails.bankName || null,
+                  accountNumber: employee.bankDetails.accountNumber || null,
+                  ifscCode: employee.bankDetails.ifscCode || employee.bankDetails.routingCode || null,
+                }
+              : null,
           }
         : null,
       taxRegime,

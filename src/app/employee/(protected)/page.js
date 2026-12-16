@@ -3,87 +3,98 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import PageHeader from "@/components/PageHeader";
+import { useToast } from "@/components/ToastProvider";
+import { buildJwtHeaders, getClientJwt } from "@/lib/clientJwt";
 
 const MODULES = [
   {
-    number: "01",
-    href: "/employee/leaves",
-    title: "Leave Management",
-    capabilities: "Apply Leave, Leave Balance, Leave Status",
-    accent: "from-indigo-600 to-violet-600",
-  },
-  {
-    number: "02",
     href: "/employee/attendance",
-    title: "Attendance Management",
-    capabilities: "Check-In, Check-Out, View Attendance",
-    accent: "from-emerald-600 to-teal-600",
+    title: "Attendance",
+    badge: "Geo-Fence Active",
+    cta: "Open Attendance",
+    items: ["Geo-tagging & Geo-fencing", "Selfie Check-In", "Regularization & Shifts"],
   },
   {
-    number: "03",
+    href: "/employee/leaves",
+    title: "Leave",
+    badge: "Balances & WFH",
+    cta: "Open Leave",
+    items: ["Balances & Holiday Calendar", "Apply Leave / Comp-Off / WFH", "Track Approvals"],
+  },
+  {
     href: "/employee/payroll",
-    title: "Payroll Management",
-    capabilities: "View Salary Slip, Payslip, Tax Details",
-    accent: "from-sky-600 to-indigo-600",
+    title: "Payroll",
+    badge: "Form 16 Ready",
+    cta: "Open Payroll",
+    items: ["Monthly Payslips", "Tax Computation Sheets", "Annual Statements"],
   },
   {
-    number: "04",
     href: "/employee/travel-expense",
-    title: "Travel & Expense",
-    capabilities: "Submit Travel Request, Upload Bills",
-    accent: "from-amber-500 to-orange-600",
+    title: "Expenses & Travel",
+    badge: "Instant Claims",
+    cta: "Open Expenses & Travel",
+    items: ["Travel Requisitions", "Receipt Upload", "Reimbursement Claims"],
   },
   {
-    number: "05",
     href: "/employee/performance",
-    title: "Performance Management",
-    capabilities: "View Goals, Self-Appraisal",
-    accent: "from-violet-600 to-purple-600",
+    title: "Performance & Goals",
+    badge: "Q4 Cycle",
+    cta: "Open Performance",
+    items: ["OKRs & KPIs", "Continuous Feedback", "Appraisals & 360° Reviews"],
   },
   {
-    number: "06",
     href: "/employee/learning",
-    title: "Learning & Development",
-    capabilities: "Enroll Courses, Track Progress",
-    accent: "from-cyan-600 to-blue-600",
+    title: "Learning",
+    badge: "LMS Portal",
+    cta: "Open Learning",
+    items: ["Built-in LMS Courses", "Compliance Training", "Certifications"],
   },
   {
-    number: "07",
     href: "/employee/engagement",
-    title: "Engagement & Recognition",
-    capabilities: "Give Recognition, View Reward",
-    accent: "from-pink-600 to-rose-600",
+    title: "Engagement",
+    badge: "Pulse Active",
+    cta: "Open Engagement",
+    items: ["Recognition & Badges", "Surveys & Polls", "e-NPS Feedback"],
   },
   {
-    number: "08",
     href: "/employee/directory",
-    title: "Employee Directory",
-    capabilities: "View Employees, Contact Details",
-    accent: "from-teal-600 to-emerald-600",
+    title: "Directory / Org",
+    badge: "Org Tree",
+    cta: "Open Directory",
+    items: ["Employee Directory", "Interactive Org Chart", "Department Reporting"],
   },
   {
-    number: "09",
     href: "/employee/service-desk",
-    title: "Service Desk",
-    capabilities: "Raise Tickets, Track Complaints",
-    accent: "from-slate-700 to-indigo-700",
+    title: "Helpdesk",
+    badge: "24/7 Support",
+    cta: "Open Helpdesk",
+    items: ["HR Ticketing", "IT Support Tickets", "Finance Queries"],
   },
 ];
 
 export default function EmployeePortalModulesPage() {
+  const toast = useToast();
   const [profile, setProfile] = useState(null);
+  const [jwtSession, setJwtSession] = useState(null);
+  const [showJwt, setShowJwt] = useState(false);
 
   useEffect(() => {
     let active = true;
     async function load() {
       try {
-        const res = await fetch("/api/employee/me", { cache: "no-store" });
-        const json = await res.json().catch(() => null);
-        if (active && res.ok && json) {
-          setProfile(json);
-        }
+        const [meRes, jwtRes] = await Promise.all([
+          fetch("/api/employee/me", { cache: "no-store" }),
+          fetch("/api/auth/session", { cache: "no-store", headers: buildJwtHeaders() }),
+        ]);
+        const [meJson, jwtJson] = await Promise.all([
+          meRes.json().catch(() => null),
+          jwtRes.json().catch(() => null),
+        ]);
+        if (!active) return;
+        if (meRes.ok && meJson) setProfile(meJson);
+        if (jwtRes.ok && jwtJson?.authenticated) setJwtSession(jwtJson);
       } catch {
-        // profile summary card optional on transient network hiccup
+        // optional summary
       }
     }
     load();
@@ -179,34 +190,127 @@ export default function EmployeePortalModulesPage() {
         </section>
       )}
 
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {MODULES.map((m) => (
-          <Link
-            key={m.href}
-            href={m.href}
-            className="group flex flex-col justify-between rounded-3xl border border-slate-200/85 bg-white/90 p-5 shadow-lg shadow-slate-900/5 transition-all hover:-translate-y-0.5 hover:border-indigo-400 dark:border-slate-800 dark:bg-slate-900/80"
-          >
-            <div>
-              <div className="flex items-center justify-between">
-                <span
-                  className={`inline-flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br ${m.accent} font-mono text-xs font-bold text-white shadow-sm`}
-                >
-                  {m.number}
-                </span>
-                <span className="text-xs font-semibold text-indigo-600 transition-transform group-hover:translate-x-0.5 dark:text-indigo-400">
-                  Open &rarr;
-                </span>
+      {/* Workspace Modules & Quick Access */}
+      <section className="rounded-3xl border border-slate-200/85 bg-white/95 p-5 shadow-xl shadow-slate-900/5 sm:p-6 dark:border-slate-800 dark:bg-slate-900/85">
+        <div className="mb-5 border-b border-slate-100 pb-4 dark:border-slate-800">
+          <h2 className="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+            Workspace Modules &amp; Quick Access
+          </h2>
+          <p className="mt-1 text-xs leading-relaxed text-slate-500 sm:text-sm dark:text-slate-400">
+            Jump directly into Attendance, Leave, Payroll, Expenses, Performance, Learning, Engagement, Directory, or Helpdesk.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {MODULES.map((m) => (
+            <Link
+              key={m.href}
+              href={m.href}
+              className="group flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all hover:-translate-y-0.5 hover:border-indigo-400 dark:border-slate-800 dark:bg-slate-950/60"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white">{m.title}</h3>
+                  <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300">
+                    {m.badge}
+                  </span>
+                </div>
+                <ul className="mt-3 space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
+                  {m.items.map((item) => (
+                    <li key={item} className="flex items-center gap-2">
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-500" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
-              <h2 className="mt-4 text-base font-bold text-slate-900 dark:text-white">
-                {m.title}
+              <span className="mt-4 inline-flex items-center text-xs font-semibold text-indigo-600 transition-transform group-hover:translate-x-0.5 dark:text-indigo-400">
+                {m.cta} &rarr;
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* JWT Token Card Below Employee Dashboard */}
+      {jwtSession && (
+        <section className="rounded-3xl border border-emerald-200/80 bg-white/90 p-5 shadow-lg shadow-emerald-950/5 sm:p-6 dark:border-emerald-900/60 dark:bg-slate-900/80">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
+            <div className="flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                JWT Token &amp; Session Status
               </h2>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                {m.capabilities}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowJwt((prev) => !prev)}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+              >
+                {showJwt ? "Hide Token" : "Show Token"}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const raw = getClientJwt() || jwtSession.tokenPreview || "";
+                  try {
+                    await navigator.clipboard.writeText(raw);
+                    toast.success("JWT Copied", "Your JWT token has been copied to clipboard.");
+                  } catch {
+                    toast.error("Copy Failed", "Could not access clipboard.");
+                  }
+                }}
+                className="rounded-xl bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-indigo-500"
+              >
+                Copy JWT
+              </button>
+              <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300">
+                HS256 Verified &bull; Active
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/50">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                Account Status
+              </p>
+              <p className="mt-1 font-semibold text-emerald-600 dark:text-emerald-400">
+                {jwtSession.user?.accountStatus || "Active"}
               </p>
             </div>
-          </Link>
-        ))}
-      </section>
+            <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/50">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                Role Claim
+              </p>
+              <p className="mt-1 font-mono font-semibold text-indigo-600 dark:text-indigo-400">
+                {jwtSession.user?.role || "EMPLOYEE"}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/50">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                JWT Token
+              </p>
+              <p className="mt-1 truncate font-mono text-[11px] text-slate-700 dark:text-slate-300">
+                {showJwt
+                  ? getClientJwt() || jwtSession.tokenPreview
+                  : "••••••••••••••••••••••••••••"}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/50">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                Session Expires
+              </p>
+              <p className="mt-1 font-semibold text-slate-700 dark:text-slate-300">
+                {jwtSession.expiresAt
+                  ? new Date(jwtSession.expiresAt).toLocaleString()
+                  : "Active"}
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

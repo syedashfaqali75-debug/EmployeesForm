@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { generateNextEmployeeId } from "@/lib/employeeId";
-import { REGISTRATION_COOKIE_NAME, extractBearerToken, verifyJwt } from "@/lib/jwt";
+import {
+  AUTH_COOKIE_NAME,
+  REGISTRATION_COOKIE_NAME,
+  extractBearerToken,
+  verifyJwt,
+} from "@/lib/jwt";
 import {
   APPROVAL_STATUS,
   resolveApprovalStatus,
@@ -41,13 +46,20 @@ export async function POST(request) {
     // bind the registration email directly to the cryptographically verified JWT claim so it cannot be spoofed.
     const bearer = extractBearerToken(request);
     const regCookie = request.cookies.get(REGISTRATION_COOKIE_NAME)?.value || "";
+    const authCookie = request.cookies.get(AUTH_COOKIE_NAME)?.value || "";
     const regJwt = verifyJwt(bearer || regCookie);
+    const authJwt = verifyJwt(bearer || authCookie);
     const isVerifiedRegJwt = Boolean(
       regJwt.valid && regJwt.payload?.purpose === "employee_registration" && regJwt.payload.email
     );
     if (isVerifiedRegJwt) {
       email = String(regJwt.payload.email).trim().toLowerCase();
     }
+    const isAuthenticatedOwner = Boolean(
+      authJwt.valid &&
+        authJwt.payload?.email &&
+        String(authJwt.payload.email).trim().toLowerCase() === email
+    );
 
     const errors = {
       employeeId: providedId ? validateEmployeeId(providedId) : "",
@@ -74,14 +86,15 @@ export async function POST(request) {
     let employee;
 
     if (existingEmployee) {
-      // Allow completing Step 2 (/employee-form) ONLY if the caller holds the verified
-      // registration JWT for this pending account; block all duplicate email registrations.
+      // Allow completing Step 2 (/employee-form) if the caller holds the verified
+      // registration JWT for this pending account OR is the logged-in employee updating
+      // their own profile; block all unauthenticated duplicate email registrations.
       const canFinalizePendingProfile =
         isVerifiedRegJwt &&
         existingUser &&
         resolveApprovalStatus(existingUser) === APPROVAL_STATUS.PENDING;
 
-      if (!canFinalizePendingProfile) {
+      if (!canFinalizePendingProfile && !isAuthenticatedOwner) {
         return NextResponse.json(
           { error: "An employee account with this email address is already registered." },
           { status: 409 }
@@ -157,6 +170,7 @@ export async function POST(request) {
       {
         success: true,
         jwtVerifiedRegistration: isVerifiedRegJwt,
+        updatedExistingProfile: isAuthenticatedOwner,
         approvalStatus,
         employee: {
           id: employee.id,
@@ -165,9 +179,11 @@ export async function POST(request) {
           email: employee.email,
           approvalStatus,
         },
-        message: `${employee.name} (${employee.employeeId}) submitted for Admin approval.`,
+        message: isAuthenticatedOwner
+          ? `${employee.name} (${employee.employeeId}) profile updated successfully.`
+          : `${employee.name} (${employee.employeeId}) submitted for Admin approval.`,
       },
-      { status: 201 }
+      { status: isAuthenticatedOwner ? 200 : 201 }
     );
 
     // Single-use cleanup: clear the onboarding registration JWT cookie after profile submission
