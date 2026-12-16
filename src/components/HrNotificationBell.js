@@ -308,24 +308,29 @@ export default function HrNotificationBell() {
             </div>
           </div>
 
-          {/* Mobile Bottom Sheet via Portal (immune to parent backdrop-blur containing block) */}
+          {/* Mobile Centered Modal via Portal (immune to parent backdrop-blur containing block) */}
           {typeof document !== "undefined" &&
             createPortal(
               <div
-                className="fixed inset-0 z-50 flex flex-col justify-end bg-slate-950/45 backdrop-blur-xs sm:hidden"
+                className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs sm:hidden"
                 onClick={() => setOpen(false)}
               >
                 <div
                   ref={mobileSheetRef}
                   role="dialog"
-                  aria-label="HR Notifications Bottom Sheet"
+                  aria-label="HR Notifications Center"
                   onClick={(e) => e.stopPropagation()}
-                  className="flex max-h-[82vh] w-full flex-col overflow-hidden rounded-t-3xl border-t border-slate-200/90 bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+                  style={{
+                    position: "fixed",
+                    left: "50%",
+                    top: "50%",
+                    transform: "translate(-50%, -50%)",
+                    width: "calc(100vw - 32px)",
+                    maxWidth: "420px",
+                  }}
+                  className="z-50 flex max-h-[82vh] flex-col overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
                 >
-                  <div className="flex justify-center pt-2.5 pb-1">
-                    <span className="h-1.5 w-12 rounded-full bg-slate-300 dark:bg-slate-700" />
-                  </div>
-                  <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+                  <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3.5 dark:border-slate-800">
                     <div>
                       <p className="text-sm font-bold text-slate-900 dark:text-white">
                         HR Notifications
