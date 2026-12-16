@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
 
 const CATEGORY_STYLES = {
@@ -29,6 +30,7 @@ export default function HrNotificationBell() {
   const router = useRouter();
   const pathname = usePathname();
   const containerRef = useRef(null);
+  const mobileSheetRef = useRef(null);
 
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState("all"); // "all" | "unread" | "action"
@@ -84,7 +86,9 @@ export default function HrNotificationBell() {
   useEffect(() => {
     if (!open) return undefined;
     function onPointerDown(e) {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
+      const inContainer = containerRef.current && containerRef.current.contains(e.target);
+      const inSheet = mobileSheetRef.current && mobileSheetRef.current.contains(e.target);
+      if (!inContainer && !inSheet) {
         setOpen(false);
       }
     }
@@ -179,128 +183,270 @@ export default function HrNotificationBell() {
       </button>
 
       {open && (
-        <div
-          role="dialog"
-          aria-label="HR Notifications Center"
-          className="fixed inset-x-3 top-20 z-50 overflow-hidden rounded-3xl border border-slate-200/90 bg-white/95 shadow-2xl shadow-slate-950/20 backdrop-blur-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2.5 sm:w-[390px] dark:border-slate-800 dark:bg-slate-900/95"
-        >
-          {/* Header */}
-          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3.5 dark:border-slate-800">
-            <div>
-              <p className="text-sm font-bold text-slate-900 dark:text-white">
-                HR Notifications
-              </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                {unreadCount} unread &middot; {actionCount} needing action
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              {unreadCount > 0 && (
-                <button
-                  type="button"
-                  onClick={handleMarkAllRead}
-                  className="rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/70 dark:text-indigo-300"
-                >
-                  Mark all read
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={fetchNotifications}
-                title="Refresh notifications"
-                className="rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-              >
-                Refresh
-              </button>
-            </div>
-          </div>
-
-          {/* Filter Tabs */}
-          <div className="flex gap-1.5 border-b border-slate-100 bg-slate-50/70 px-4 py-2 dark:border-slate-800 dark:bg-slate-950/50">
-            {[
-              { id: "all", label: `All (${notifications.length})` },
-              { id: "unread", label: `Unread (${unreadCount})` },
-              { id: "action", label: "Needs Action" },
-            ].map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setTab(t.id)}
-                className={[
-                  "rounded-xl px-2.5 py-1 text-[11px] font-semibold transition-all",
-                  tab === t.id
-                    ? "bg-indigo-600 text-white"
-                    : "text-slate-600 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800",
-                ].join(" ")}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Notification Items */}
-          <div className="max-h-[380px] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800/80">
-            {loading ? (
-              <p className="p-5 text-center text-xs text-slate-500">
-                Loading employee alerts...
-              </p>
-            ) : visibleItems.length === 0 ? (
-              <div className="p-6 text-center">
-                <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  All caught up!
+        <>
+          {/* Desktop / Tablet dropdown */}
+          <div
+            role="dialog"
+            aria-label="HR Notifications Center"
+            className="hidden sm:block sm:absolute sm:right-0 sm:z-50 sm:mt-2.5 sm:w-[390px] overflow-hidden rounded-3xl border border-slate-200/90 bg-white/95 shadow-2xl shadow-slate-950/20 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/95"
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3.5 dark:border-slate-800">
+              <div>
+                <p className="text-sm font-bold text-slate-900 dark:text-white">
+                  HR Notifications
                 </p>
-                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                  No matching employee or HR alerts right now.
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {unreadCount} unread &middot; {actionCount} needing action
                 </p>
               </div>
-            ) : (
-              visibleItems.map((item) => {
-                const pillCls =
-                  CATEGORY_STYLES[item.category] ||
-                  "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300";
-                return (
+              <div className="flex items-center gap-2">
+                {unreadCount > 0 && (
                   <button
-                    key={item.id}
                     type="button"
-                    onClick={() => handleSelectNotification(item)}
-                    className={[
-                      "flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60",
-                      !item.read ? "bg-indigo-50/40 dark:bg-indigo-950/25" : "",
-                    ].join(" ")}
+                    onClick={handleMarkAllRead}
+                    className="rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/70 dark:text-indigo-300"
                   >
-                    <span
-                      className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
-                        !item.read
-                          ? item.priority === "action"
-                            ? "bg-rose-500"
-                            : "bg-indigo-600"
-                          : "bg-slate-300 dark:bg-slate-700"
-                      }`}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`inline-block rounded-md px-2 py-0.5 text-[10px] font-bold ${pillCls}`}
-                        >
-                          {item.category}
-                        </span>
-                        <span className="shrink-0 text-[10px] text-slate-400">
-                          {formatRelativeTime(item.createdAt)}
-                        </span>
+                    Mark all read
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={fetchNotifications}
+                  title="Refresh notifications"
+                  className="rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  Refresh
+                </button>
+              </div>
+            </div>
+
+            {/* Filter Tabs */}
+            <div className="flex gap-1.5 border-b border-slate-100 bg-slate-50/70 px-4 py-2 dark:border-slate-800 dark:bg-slate-950/50">
+              {[
+                { id: "all", label: `All (${notifications.length})` },
+                { id: "unread", label: `Unread (${unreadCount})` },
+                { id: "action", label: "Needs Action" },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTab(t.id)}
+                  className={[
+                    "rounded-xl px-2.5 py-1 text-[11px] font-semibold transition-all",
+                    tab === t.id
+                      ? "bg-indigo-600 text-white"
+                      : "text-slate-600 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800",
+                  ].join(" ")}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Notification Items */}
+            <div className="max-h-[380px] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800/80">
+              {loading ? (
+                <p className="p-5 text-center text-xs text-slate-500">
+                  Loading employee alerts...
+                </p>
+              ) : visibleItems.length === 0 ? (
+                <div className="p-6 text-center">
+                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    All caught up!
+                  </p>
+                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                    No matching employee or HR alerts right now.
+                  </p>
+                </div>
+              ) : (
+                visibleItems.map((item) => {
+                  const pillCls =
+                    CATEGORY_STYLES[item.category] ||
+                    "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300";
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleSelectNotification(item)}
+                      className={[
+                        "flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60",
+                        !item.read ? "bg-indigo-50/40 dark:bg-indigo-950/25" : "",
+                      ].join(" ")}
+                    >
+                      <span
+                        className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                          !item.read
+                            ? item.priority === "action"
+                              ? "bg-rose-500"
+                              : "bg-indigo-600"
+                            : "bg-slate-300 dark:bg-slate-700"
+                        }`}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`inline-block rounded-md px-2 py-0.5 text-[10px] font-bold ${pillCls}`}
+                          >
+                            {item.category}
+                          </span>
+                          <span className="shrink-0 text-[10px] text-slate-400">
+                            {formatRelativeTime(item.createdAt)}
+                          </span>
+                        </div>
+                        <p className="mt-1 truncate text-xs font-semibold text-slate-900 dark:text-white">
+                          {item.title}
+                        </p>
+                        <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-600 dark:text-slate-400">
+                          {item.message}
+                        </p>
                       </div>
-                      <p className="mt-1 truncate text-xs font-semibold text-slate-900 dark:text-white">
-                        {item.title}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* Mobile Bottom Sheet via Portal (immune to parent backdrop-blur containing block) */}
+          {typeof document !== "undefined" &&
+            createPortal(
+              <div
+                className="fixed inset-0 z-50 flex flex-col justify-end bg-slate-950/45 backdrop-blur-xs sm:hidden"
+                onClick={() => setOpen(false)}
+              >
+                <div
+                  ref={mobileSheetRef}
+                  role="dialog"
+                  aria-label="HR Notifications Bottom Sheet"
+                  onClick={(e) => e.stopPropagation()}
+                  className="flex max-h-[82vh] w-full flex-col overflow-hidden rounded-t-3xl border-t border-slate-200/90 bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+                >
+                  <div className="flex justify-center pt-2.5 pb-1">
+                    <span className="h-1.5 w-12 rounded-full bg-slate-300 dark:bg-slate-700" />
+                  </div>
+                  <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+                    <div>
+                      <p className="text-sm font-bold text-slate-900 dark:text-white">
+                        HR Notifications
                       </p>
-                      <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-600 dark:text-slate-400">
-                        {item.message}
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {unreadCount} unread &middot; {actionCount} needing action
                       </p>
                     </div>
-                  </button>
-                );
-              })
+                    <div className="flex items-center gap-2">
+                      {unreadCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleMarkAllRead}
+                          className="rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300"
+                        >
+                          Mark read
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={fetchNotifications}
+                        className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300"
+                      >
+                        Refresh
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setOpen(false)}
+                        className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                      >
+                        Close
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex gap-1.5 border-b border-slate-100 bg-slate-50/70 px-4 py-2 dark:border-slate-800 dark:bg-slate-950/50">
+                    {[
+                      { id: "all", label: `All (${notifications.length})` },
+                      { id: "unread", label: `Unread (${unreadCount})` },
+                      { id: "action", label: "Needs Action" },
+                    ].map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setTab(t.id)}
+                        className={[
+                          "rounded-xl px-2.5 py-1 text-[11px] font-semibold transition-all",
+                          tab === t.id
+                            ? "bg-indigo-600 text-white"
+                            : "text-slate-600 dark:text-slate-400",
+                        ].join(" ")}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex-1 divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800/80">
+                    {loading ? (
+                      <p className="p-5 text-center text-xs text-slate-500">
+                        Loading employee alerts...
+                      </p>
+                    ) : visibleItems.length === 0 ? (
+                      <div className="p-6 text-center">
+                        <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                          All caught up!
+                        </p>
+                        <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                          No matching employee or HR alerts right now.
+                        </p>
+                      </div>
+                    ) : (
+                      visibleItems.map((item) => {
+                        const pillCls =
+                          CATEGORY_STYLES[item.category] ||
+                          "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300";
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => handleSelectNotification(item)}
+                            className={[
+                              "flex w-full items-start gap-3 px-4 py-3 text-left transition-colors active:bg-slate-50 dark:active:bg-slate-800/60",
+                              !item.read ? "bg-indigo-50/40 dark:bg-indigo-950/25" : "",
+                            ].join(" ")}
+                          >
+                            <span
+                              className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                                !item.read
+                                  ? item.priority === "action"
+                                    ? "bg-rose-500"
+                                    : "bg-indigo-600"
+                                  : "bg-slate-300 dark:bg-slate-700"
+                              }`}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span
+                                  className={`inline-block rounded-md px-2 py-0.5 text-[10px] font-bold ${pillCls}`}
+                                >
+                                  {item.category}
+                                </span>
+                                <span className="shrink-0 text-[10px] text-slate-400">
+                                  {formatRelativeTime(item.createdAt)}
+                                </span>
+                              </div>
+                              <p className="mt-1 truncate text-xs font-semibold text-slate-900 dark:text-white">
+                                {item.title}
+                              </p>
+                              <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-600 dark:text-slate-400">
+                                {item.message}
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              </div>,
+              document.body
             )}
-          </div>
-        </div>
+        </>
       )}
     </div>
   );

@@ -365,6 +365,19 @@ export default function UnifiedLoginCard() {
                       className="mt-4 rounded-2xl border border-rose-200 bg-rose-50/90 p-3 text-xs font-semibold text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-200"
                     >
                       <p>{apiError}</p>
+                      {role === "employee" && apiError.includes("Admin Login") && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRole("admin");
+                            setApiError("");
+                            setLoginErrors({});
+                          }}
+                          className="mt-2 inline-flex items-center rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-500"
+                        >
+                          Switch to Admin Login &rarr;
+                        </button>
+                      )}
                       {role === "employee" && apiError.includes("Sign Up first") && (
                         <button
                           type="button"
@@ -523,8 +536,42 @@ export default function UnifiedLoginCard() {
                 </div>
               ) : (
                 <div>
-                  <div className="mb-3 inline-flex items-center rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                    {role === "admin" ? "ADMIN PORTAL" : "MEMBER ACCESS"}
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <div className="inline-flex items-center rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                      {role === "admin" ? "ADMIN PORTAL" : "MEMBER ACCESS"}
+                    </div>
+                    <div className="inline-flex rounded-xl border border-emerald-200/80 bg-emerald-50/60 p-0.5 dark:border-emerald-500/25 dark:bg-[#06130f]">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRole("employee");
+                          setApiError("");
+                          setLoginErrors({});
+                        }}
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                          role === "employee"
+                            ? "bg-emerald-600 text-white shadow-xs"
+                            : "text-slate-600 dark:text-emerald-200/70"
+                        }`}
+                      >
+                        Employee
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRole("admin");
+                          setApiError("");
+                          setLoginErrors({});
+                        }}
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                          role === "admin"
+                            ? "bg-emerald-600 text-white shadow-xs"
+                            : "text-slate-600 dark:text-emerald-200/70"
+                        }`}
+                      >
+                        Admin
+                      </button>
+                    </div>
                   </div>
 
                   <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
@@ -542,6 +589,19 @@ export default function UnifiedLoginCard() {
                       className="mt-4 rounded-2xl border border-rose-200 bg-rose-50/90 p-3 text-xs font-semibold text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-200"
                     >
                       <p>{apiError}</p>
+                      {role === "employee" && apiError.includes("Admin Login") && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRole("admin");
+                            setApiError("");
+                            setLoginErrors({});
+                          }}
+                          className="mt-2 inline-flex items-center rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-500"
+                        >
+                          Switch to Admin Login &rarr;
+                        </button>
+                      )}
                       {role === "employee" && apiError.includes("Sign Up first") && (
                         <button
                           type="button"
