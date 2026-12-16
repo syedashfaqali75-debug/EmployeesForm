@@ -146,7 +146,7 @@ export default function AppShell({
               </button>
 
               {jwtOpen && (
-                <div className="absolute right-0 z-50 mt-2 w-[min(18rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-4 text-xs shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+                <div className="fixed inset-x-4 top-20 z-50 rounded-2xl border border-slate-200 bg-white p-4 text-xs shadow-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-72 dark:border-slate-800 dark:bg-slate-900">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-2 dark:border-slate-800">
                     <span className="font-bold text-slate-900 dark:text-white">
                       JWT Session Verified

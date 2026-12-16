@@ -182,7 +182,7 @@ export default function HrNotificationBell() {
         <div
           role="dialog"
           aria-label="HR Notifications Center"
-          className="absolute right-0 z-50 mt-2.5 w-[340px] overflow-hidden rounded-3xl border border-slate-200/90 bg-white/95 shadow-2xl shadow-slate-950/20 backdrop-blur-xl sm:w-[390px] dark:border-slate-800 dark:bg-slate-900/95"
+          className="fixed inset-x-3 top-20 z-50 overflow-hidden rounded-3xl border border-slate-200/90 bg-white/95 shadow-2xl shadow-slate-950/20 backdrop-blur-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2.5 sm:w-[390px] dark:border-slate-800 dark:bg-slate-900/95"
         >
           {/* Header */}
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3.5 dark:border-slate-800">
