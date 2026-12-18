@@ -109,7 +109,7 @@ export default function AppShell({
         <header className="mb-5 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-200/80 bg-white/85 px-3.5 py-3 shadow-xs backdrop-blur-xl sm:mb-6 sm:gap-3 sm:px-4 dark:border-slate-800 dark:bg-slate-900/85">
           <Link
             href={portal.toLowerCase().startsWith("admin") ? "/admin" : "/employee"}
-            className="inline-flex shrink-0 items-center gap-2.5"
+            className="order-1 inline-flex shrink-0 items-center gap-2.5"
           >
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-sm font-bold text-white shadow-md shadow-indigo-500/20">
               EF
@@ -125,13 +125,18 @@ export default function AppShell({
           </Link>
 
           {showNotifications && (
-            <div className="order-3 w-full sm:order-none sm:ml-auto sm:w-auto">
+            <div className="order-2 ml-auto shrink-0 sm:order-4 sm:ml-0">
+              <HrNotificationBell />
+            </div>
+          )}
+
+          {showNotifications && (
+            <div className="order-4 w-full sm:order-2 sm:ml-auto sm:w-auto">
               <HrSearchBox />
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-2.5">
-            {showNotifications && <HrNotificationBell />}
+          <div className="order-3 flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto sm:gap-2.5">
             {/* JWT Active Session Badge & Inspector */}
             <div ref={jwtBoxRef} className="relative">
               <button
