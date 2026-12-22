@@ -56,7 +56,12 @@ export default function UnifiedLoginCard() {
     } else {
       errs.identifier = clean.includes("@") ? validateEmail(clean) : validateEmployeeId(clean);
     }
-    errs.password = password ? "" : "Password is required.";
+    const cleanPassword = password.replace(/[\u200B-\u200D\uFEFF]/g, "");
+    errs.password = !cleanPassword
+      ? "Password is required."
+      : /\s/.test(cleanPassword)
+      ? "Password cannot contain spaces (remove any space at the end)."
+      : "";
     Object.keys(errs).forEach((k) => !errs[k] && delete errs[k]);
     return errs;
   }
@@ -71,11 +76,12 @@ export default function UnifiedLoginCard() {
     setBusy(true);
     try {
       const clean = identifier.replace(/[\u200B-\u200D\uFEFF]/g, "").trim();
+      const cleanPassword = password.replace(/[\u200B-\u200D\uFEFF]/g, "");
       const endpoint = role === "admin" ? "/api/auth/admin/login" : "/api/auth/employee/login";
       const payload =
         role === "admin"
-          ? { email: clean.toLowerCase(), password, rememberMe }
-          : { identifier: clean, password, rememberMe };
+          ? { email: clean.toLowerCase(), password: cleanPassword, rememberMe }
+          : { identifier: clean, password: cleanPassword, rememberMe };
 
       const res = await fetch(endpoint, {
         method: "POST",
@@ -253,6 +259,7 @@ export default function UnifiedLoginCard() {
                 const nextRole = role === "admin" ? "employee" : "admin";
                 setRole(nextRole);
                 setView("login");
+                setPassword("");
                 setApiError("");
                 setLoginErrors({});
               }}
@@ -545,6 +552,7 @@ export default function UnifiedLoginCard() {
                         type="button"
                         onClick={() => {
                           setRole("employee");
+                          setPassword("");
                           setApiError("");
                           setLoginErrors({});
                         }}
@@ -560,6 +568,7 @@ export default function UnifiedLoginCard() {
                         type="button"
                         onClick={() => {
                           setRole("admin");
+                          setPassword("");
                           setApiError("");
                           setLoginErrors({});
                         }}
@@ -627,7 +636,7 @@ export default function UnifiedLoginCard() {
                     </div>
                   )}
 
-                  <form onSubmit={handleLoginSubmit} noValidate className="mt-5 space-y-4">
+                  <form key={role} onSubmit={handleLoginSubmit} noValidate className="mt-5 space-y-4">
                     <div>
                       <label
                         htmlFor="unified-email"
@@ -646,8 +655,12 @@ export default function UnifiedLoginCard() {
                         </span>
                         <input
                           id="unified-email"
+                          name={role === "admin" ? "admin-email" : "employee-identifier"}
                           type={role === "admin" ? "email" : "text"}
-                          autoComplete="username"
+                          autoComplete={role === "admin" ? "email" : "username"}
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          spellCheck={false}
                           placeholder={
                             role === "admin" ? "admin@company.com" : "you@gmail.com or EMP-1001"
                           }
@@ -707,8 +720,12 @@ export default function UnifiedLoginCard() {
                         </span>
                         <input
                           id="unified-password"
+                          name={role === "admin" ? "admin-password" : "employee-password"}
                           type={showPassword ? "text" : "password"}
                           autoComplete="current-password"
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          spellCheck={false}
                           placeholder="Enter your password"
                           value={password}
                           onChange={(e) => {
