@@ -88,7 +88,7 @@ export default function AdminLeavesPage() {
         toast.error("Assignment Failed", data?.error || "Could not save assignment.");
         return;
       }
-      toast.success("Prodata Assignment Saved", data.message);
+      toast.success("Prorata Leave Assignment Saved", data.message);
       await load();
     } finally {
       setSavingAssignment(false);
@@ -370,7 +370,7 @@ export default function AdminLeavesPage() {
               Leave Policies &amp; Rules
             </h2>
             <p className="mb-4 text-xs text-slate-500 dark:text-slate-400">
-              Leave types, location, holidays, client-specific quota, carry forward &amp; prodata assign.
+              Leave types, location, holidays, client-specific quota, carry forward &amp; prorata leave assignment.
             </p>
             <form onSubmit={savePolicies} className="space-y-3">
               {Object.entries(policies).map(([type, days]) => (
@@ -470,7 +470,7 @@ export default function AdminLeavesPage() {
                   />
                 </div>
                 <label className="flex items-center justify-between gap-3 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  <span>Joining Prodata Assign</span>
+                  <span>Joining Prorata Leave Assignment</span>
                   <input
                     type="checkbox"
                     checked={Boolean(settings.proRataEnabled)}
@@ -573,18 +573,18 @@ export default function AdminLeavesPage() {
         </div>
       </div>
 
-      {/* Reporting Manager -> Emp -> Joining -> Prodata Assign */}
+      {/* Reporting Manager -> Emp -> Joining -> Prorata Leave Assignment */}
       <section className="overflow-x-auto rounded-3xl border border-slate-200/85 bg-white/90 p-6 shadow-xl shadow-slate-900/5 dark:border-slate-800 dark:bg-slate-900/80">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
             <span className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300">
-              REPORTING MANAGER &rarr; EMP &rarr; JOINING &rarr; PRODATA ASSIGN
+              REPORTING MANAGER &rarr; EMP &rarr; JOINING &rarr; PRORATA LEAVE ASSIGNMENT
             </span>
             <h2 className="mt-2 text-lg font-semibold text-slate-900 dark:text-white">
-              Reporting Manager &amp; Prodata Leave Assignment
+              Reporting Manager &amp; Prorata Leave Assignment
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Select Reporting Manager, Emp, Joining Date, and Prodata Assign to calculate and assign leave balance.
+              Select Reporting Manager, Emp, Joining Date, and Prorata Leave Assignment to calculate and assign leave balance.
             </p>
           </div>
         </div>
@@ -645,7 +645,7 @@ export default function AdminLeavesPage() {
           </div>
           <div>
             <label className="mb-1 block text-[11px] font-bold uppercase text-slate-500">
-              4. Prodata Assign (Days)
+              4. Prorata Leave Assignment (Days)
             </label>
             <input
               type="number"
@@ -655,7 +655,7 @@ export default function AdminLeavesPage() {
               onChange={(e) =>
                 setAssigningEmp((p) => ({ ...p, customAllocated: e.target.value }))
               }
-              placeholder="Auto Prodata"
+              placeholder="Auto Prorata"
               className={inputCls}
             />
           </div>
@@ -669,14 +669,14 @@ export default function AdminLeavesPage() {
                 }
                 className="h-4 w-4 rounded border-slate-300 text-indigo-600"
               />
-              Prodata Assign
+              Prorata Leave Assignment
             </label>
             <button
               type="submit"
               disabled={savingAssignment || !assigningEmp.email}
               className="w-full rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
             >
-              {savingAssignment ? "Assigning..." : "Save Prodata Assign"}
+              {savingAssignment ? "Assigning..." : "Save Prorata Leave Assignment"}
             </button>
           </div>
         </form>
@@ -689,7 +689,7 @@ export default function AdminLeavesPage() {
               <th className="py-2 pr-4">Department</th>
               <th className="py-2 pr-4">Reporting Manager</th>
               <th className="py-2 pr-4">Joining Date</th>
-              <th className="py-2 pr-4">Prodata Assign</th>
+              <th className="py-2 pr-4">Prorata Leave Assignment</th>
               <th className="py-2 pr-4">Allocated</th>
               <th className="py-2 pr-4">Used</th>
               <th className="py-2 pr-4">Remaining</th>

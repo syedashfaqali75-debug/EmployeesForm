@@ -323,7 +323,7 @@ export default function EmployeeLeavesPage() {
                 Location: <strong>{leaveSettings.location}</strong> &middot; Client Quota:{" "}
                 <strong>{leaveSettings.clientSpecificDays}d</strong> &middot; Reporting Manager:{" "}
                 <strong>{leaveSettings.reportingManager || "HR / Admin"}</strong> &middot; Joining:{" "}
-                <strong>{leaveSettings.joiningDate || "—"}</strong> &middot; Prodata Assign:{" "}
+                <strong>{leaveSettings.joiningDate || "—"}</strong> &middot; Prorata Leave Assignment:{" "}
                 <strong>
                   {leaveSettings.proRataEnabled
                     ? `Active (${leaveSettings.proRataPercent || 100}%)`
