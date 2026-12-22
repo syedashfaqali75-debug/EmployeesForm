@@ -3,12 +3,10 @@
 // exactly like a browser would. All test data uses the "TEST-" prefix and is
 // deleted at the end, so your real data is never touched.
 import crypto from "crypto";
-import prismaPkg from "@prisma/client";
-
-const { PrismaClient } = prismaPkg;
+import { prisma as sharedPrisma } from "../../src/lib/prisma.js";
 
 export const BASE = process.env.TEST_BASE_URL || "http://localhost:3100";
-export const prisma = new PrismaClient();
+export const prisma = sharedPrisma;
 
 // Always use an isolated ephemeral test admin so automated tests never touch
 // or break when the real administrator changes their password via Forgot Password.

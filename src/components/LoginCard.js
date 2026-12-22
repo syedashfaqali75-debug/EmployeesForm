@@ -33,7 +33,7 @@ const CONFIG = {
     idPlaceholder: "you@gmail.com",
     idType: "text",
     redirect: "/employee",
-    otherHref: "/admin/login",
+    otherHref: "/",
     otherText: "Are you an administrator?",
     otherLink: "Admin Login",
     audience: "employee",

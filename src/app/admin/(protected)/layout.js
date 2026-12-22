@@ -3,11 +3,11 @@ import AppShell from "@/components/AppShell";
 import { getSessionUser } from "@/lib/session";
 import { ADMIN_NAV } from "@/lib/nav";
 
-// Route guard for every page inside /admin (except /admin/login).
-// Not logged in -> admin login. Logged in as employee -> sent to the employee area.
+// Route guard for every page inside /admin.
+// Not logged in -> unified login (/). Logged in as employee -> sent to the employee area.
 export default async function AdminProtectedLayout({ children }) {
   const user = await getSessionUser();
-  if (!user) redirect("/admin/login");
+  if (!user) redirect("/");
   if (user.role !== "ADMIN") redirect("/employee");
 
   return (
@@ -15,7 +15,7 @@ export default async function AdminProtectedLayout({ children }) {
       portal="Admin / HR"
       user={user}
       navItems={ADMIN_NAV}
-      loginHref="/admin/login"
+      loginHref="/"
       showNotifications
     >
       {children}

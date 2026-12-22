@@ -40,10 +40,20 @@ export function proxy(request) {
     return NextResponse.next();
   }
 
-  // 3. Protect /admin/* pages (except /admin/login)
-  if (pathname === "/admin" || (pathname.startsWith("/admin/") && pathname !== "/admin/login")) {
+  // 3. Remove separate /admin/login page; redirect to unified login (or active dashboard)
+  if (pathname === "/admin/login") {
+    if (auth.valid) {
+      return NextResponse.redirect(
+        new URL(auth.payload?.role === "ADMIN" ? "/admin" : "/employee", request.url)
+      );
+    }
+    return NextResponse.redirect(new URL("/", request.url));
+  }
+
+  // 4. Protect /admin/* pages
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
     if (!auth.valid) {
-      return NextResponse.redirect(new URL("/admin/login", request.url));
+      return NextResponse.redirect(new URL("/", request.url));
     }
     if (auth.payload?.role && auth.payload.role !== "ADMIN") {
       return NextResponse.redirect(new URL("/employee", request.url));

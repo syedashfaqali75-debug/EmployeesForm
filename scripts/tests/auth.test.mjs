@@ -173,8 +173,8 @@ export async function run() {
     const pageAfter = await admin.get("/admin");
     const apiAfter = await admin.get("/api/admin/leaves");
     check(
-      "after logout, /admin redirects to /admin/login",
-      [307, 308].includes(pageAfter.status) && pageAfter.location.includes("/admin/login")
+      "after logout, /admin redirects to /",
+      [307, 308].includes(pageAfter.status) && new URL(pageAfter.location, "http://localhost").pathname === "/"
     );
     check("after logout, /api/admin/leaves -> 401", apiAfter.status === 401);
   }
@@ -184,8 +184,13 @@ export async function run() {
     const anon = new Client();
     const a = await anon.get("/admin");
     check(
-      "anonymous -> /admin redirects to /admin/login",
-      [307, 308].includes(a.status) && a.location.includes("/admin/login")
+      "anonymous -> /admin redirects to /",
+      [307, 308].includes(a.status) && new URL(a.location, "http://localhost").pathname === "/"
+    );
+    const oldLogin = await anon.get("/admin/login");
+    check(
+      "removed /admin/login redirects anonymous user to /",
+      [307, 308].includes(oldLogin.status) && new URL(oldLogin.location, "http://localhost").pathname === "/"
     );
     const e = await anon.get("/employee");
     check(
@@ -211,7 +216,7 @@ export async function run() {
       [307, 308].includes(adminToEmp.status) && adminToEmp.location.includes("/admin")
     );
 
-    for (const path of ["/", "/admin/login", "/employee/login", "/register"]) {
+    for (const path of ["/", "/employee/login", "/register"]) {
       const r = await anon.get(path);
       check(`public page ${path} loads`, r.status === 200);
     }

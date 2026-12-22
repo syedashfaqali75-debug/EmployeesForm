@@ -3,8 +3,8 @@
 //   npm run admin:init
 // Reads ADMIN_EMAIL, ADMIN_PASSWORD, and optional ADMIN_NAME from .env / .env.local
 // (or process environment). Never hardcodes passwords and never logs secrets or hashes.
-import crypto from "node:crypto";
-import prismaPkg from "@prisma/client";
+import prisma from "../src/lib/prisma.js";
+import { hashPassword, verifyPassword } from "../src/lib/password.js";
 import { validateEmail, validatePassword } from "../src/lib/validators.js";
 
 for (const file of [".env", ".env.local"]) {
@@ -13,23 +13,6 @@ for (const file of [".env", ".env.local"]) {
   } catch {
     // optional env file
   }
-}
-
-const { PrismaClient } = prismaPkg;
-const prisma = new PrismaClient();
-
-function hashPassword(password) {
-  const normalized = password.normalize("NFC");
-  const salt = crypto.randomBytes(16).toString("hex");
-  const key = crypto.scryptSync(normalized, salt, 64).toString("hex");
-  return `${salt}:${key}`;
-}
-
-function verifyPassword(password, storedHash) {
-  const [salt, keyHex] = storedHash.split(":");
-  const storedBuf = Buffer.from(keyHex, "hex");
-  const derivedBuf = crypto.scryptSync(password.normalize("NFC"), salt, storedBuf.length);
-  return derivedBuf.length === storedBuf.length && crypto.timingSafeEqual(derivedBuf, storedBuf);
 }
 
 async function initAdmin() {
