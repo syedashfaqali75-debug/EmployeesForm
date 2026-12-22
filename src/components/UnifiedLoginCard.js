@@ -688,6 +688,36 @@ export default function UnifiedLoginCard() {
                           {loginErrors.identifier}
                         </p>
                       )}
+                      {/@(?:mail\.com|gmal\.com|gmial\.com|gamil\.com|gmail\.con)$/i.test(
+                        identifier.trim()
+                      ) && (
+                        <p className="mt-1.5 text-xs font-medium text-amber-600 dark:text-amber-400">
+                          Did you mean{" "}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const fixed = identifier
+                                .trim()
+                                .replace(
+                                  /@(?:mail\.com|gmal\.com|gmial\.com|gamil\.com|gmail\.con)$/i,
+                                  "@gmail.com"
+                                );
+                              setIdentifier(fixed);
+                              setApiError("");
+                              setLoginErrors((p) => ({ ...p, identifier: "" }));
+                            }}
+                            className="underline font-bold"
+                          >
+                            {identifier
+                              .trim()
+                              .replace(
+                                /@(?:mail\.com|gmal\.com|gmial\.com|gamil\.com|gmail\.con)$/i,
+                                "@gmail.com"
+                              )}
+                          </button>
+                          ? Tap to fix typo.
+                        </p>
+                      )}
                     </div>
 
                     <div>
